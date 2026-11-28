@@ -181,6 +181,7 @@ pub async fn policy(
     };
 
     let vpn_bypass_packages = policy.vpn_bypass_packages();
+    let im_config = crate::handlers::messenger::im_config_for(&policy);
     let app_groups = crate::handlers::app_groups::groups_for_device(&state, device.id)
         .await
         .iter()
@@ -209,6 +210,7 @@ pub async fn policy(
         lock_override_until_ms,
         app_groups,
         vpn_bypass_packages,
+        im_config,
     })
     .into_response()
 }

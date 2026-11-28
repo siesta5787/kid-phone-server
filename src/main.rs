@@ -186,6 +186,10 @@ async fn main() {
             post(handlers::devices::set_vpn_bypass),
         )
         .route(
+            "/devices/{id}/messenger",
+            get(handlers::messenger::show_messenger).post(handlers::messenger::save_messenger),
+        )
+        .route(
             "/devices/{id}/app-groups",
             get(handlers::app_groups::show_app_groups).post(handlers::app_groups::create_group),
         )
