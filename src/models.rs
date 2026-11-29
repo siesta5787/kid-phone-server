@@ -55,6 +55,15 @@ pub struct DevicePolicy {
     /// Apps that skip the content filter - use [DevicePolicy::vpn_bypass_packages]. See
     /// migrations/0029_vpn_bypass.sql.
     pub vpn_bypass_json: Option<String>,
+    /// Kids MDM IM settings - see migrations/0030_messenger_settings.sql and
+    /// `handlers::messenger`. None = "set on the phone".
+    pub im_block_voice_calls: Option<bool>,
+    pub im_block_video_calls: Option<bool>,
+    pub im_approved_contacts_only: Option<bool>,
+    pub im_approved_contacts: Option<String>,
+    pub im_mollysocket_url: Option<String>,
+    /// Goes up on every save of the Messenger page; 0 = never saved.
+    pub im_settings_revision: i64,
 }
 
 impl DevicePolicy {
@@ -448,6 +457,33 @@ pub struct PolicyResponse {
     /// Apps the launcher leaves out of its content-filter VPN (launcher v0.57.0+) - for apps that
     /// refuse to work while a VPN is running. See migrations/0029_vpn_bypass.sql.
     pub vpn_bypass_packages: Vec<String>,
+    /// Kids MDM IM settings from the device's Messenger page (launcher v0.59.0+ passes them on).
+    /// None until that page has been saved once. See `handlers::messenger`.
+    pub im_config: Option<ImConfigPolicy>,
+}
+
+/// The messenger's parental controls as the launcher hands them to Kids MDM IM. The messenger
+/// applies them whenever [Self::revision] changes; None means "leave the phone's own choice
+/// alone". The parental PIN isn't here: the launcher passes on this device's offline override
+/// PIN (`override_pin_hash`/`override_pin_salt`) as the messenger's PIN.
+#[derive(Serialize)]
+pub struct ImConfigPolicy {
+    pub revision: i64,
+    pub block_voice_calls: Option<bool>,
+    pub block_video_calls: Option<bool>,
+    pub approved_contacts_only: Option<bool>,
+    /// The full server-side list. The messenger adds these and removes ones a previous save
+    /// sent that are gone now; people added on the phone itself are left alone.
+    pub approved_contacts: Vec<ImContact>,
+    pub mollysocket_url: Option<String>,
+}
+
+/// One approved contact: a phone number (digits, optional leading +) or a Signal username, and
+/// the parent's name for them (may be empty).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ImContact {
+    pub address: String,
+    pub label: String,
 }
 
 /// One [AppGroup] as the phone needs it. Already-expired overrides are never sent, same as
