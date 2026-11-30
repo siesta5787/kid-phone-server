@@ -10,8 +10,8 @@ Designed to run on very light hardware (a Raspberry Pi Zero 2 W is the reference
 - **App allowlist**, built from the phone's own self-reported installed-app list (real checkboxes, not hand-typed Android package names).
 - **Kiosk (lock-task) mode** with per-device control over which system chrome stays available while pinned - status bar, notifications, home button, recents, power menu, lock screen.
 - **Bedtime / screen-time schedule**, separate weekday and weekend windows.
-- **WiFi / Bluetooth restriction levels** (open / restricted / disabled).
 - **Offline override PIN** - a parent-set failsafe that works with zero network connectivity, for when a policy or update ever leaves a phone unreachable.
+- **Messenger settings** for [Kids MDM IM](https://github.com/siesta5787/kids-mdm-im) - voice/video call blocking, an approved-contacts list, and push notifications through MollySocket, set per phone from this site. The messenger's parental PIN is the phone's offline override PIN. Its conversations (messages, photos, calls) are viewable here too.
 - **Launcher app updates**, pushed and installed silently via Device Owner APIs - upload a new build here, phones pick it up on their next sync.
 - Mandatory 2FA admin login, account lockout / IP-ban security log, and scheduled backups, all built in.
 - Runs on a [Box](https://github.com/siesta5787/pi2zeroserver): the Box installs it, serves it over Tailscale HTTPS, and keeps it, its system and Tailscale updated - shown and controlled from the app's **Software updates** page.

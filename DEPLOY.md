@@ -52,9 +52,9 @@ Re-run the installer from step 1. It downloads the latest release and restarts t
 
 Built in - see the **Backups** page under Settings in the admin UI. Create a backup on demand, set a schedule for automatic ones, and (on a plain Pi install) optionally mirror them live to an external drive plugged into the Pi. The database itself lives at `/opt/kid-phone-server/data/kidphone.db` if you ever need it directly.
 
-## Optional: Molly (Signal) push notifications via MollySocket
+## Optional: Kids MDM IM (Signal) push notifications via MollySocket
 
-If a kid's phone uses [Molly](https://molly.im/) (a de-Googled Signal fork) and you want it to receive push notifications without Google/FCM, Molly needs a [MollySocket](https://github.com/mollyim/mollysocket) server to relay them over [UnifiedPush](https://unifiedpush.org/). This is a separate, independently-maintained project (AGPLv3) - not something this repo forks or embeds, just an optional sibling service you can run on the same Pi. See the chat that led to this for the reasoning: it's not published as a library, and merging its Signal-protocol code into this server's own binary would mean permanently hand-maintaining someone else's security-sensitive networking code.
+If a kid's phone uses [Kids MDM IM](https://github.com/siesta5787/kids-mdm-im) (or [Molly](https://molly.im/)), both de-Googled Signal apps, and you want it to receive push notifications without Google/FCM, it needs a [MollySocket](https://github.com/mollyim/mollysocket) server to relay them over [UnifiedPush](https://unifiedpush.org/). This is a separate, independently-maintained project (AGPLv3) - not something this repo forks or embeds, just an optional sibling service you can run on the same Pi. See the chat that led to this for the reasoning: it's not published as a library, and merging its Signal-protocol code into this server's own binary would mean permanently hand-maintaining someone else's security-sensitive networking code.
 
 **Prerequisite**: enable "Push notifications for other apps" in the kid's launcher app itself (Settings, on the phone) first - MollySocket needs a UnifiedPush distributor already running on that phone to hand a push endpoint to, and the launcher can be that distributor without installing a second app.
 
@@ -72,7 +72,9 @@ If a kid's phone uses [Molly](https://molly.im/) (a de-Googled Signal fork) and 
     sudo tailscale serve --bg --https=8443 http://127.0.0.1:8020
     ```
 
-3. On the kid's phone, in **Kids MDM IM**: pick **UnifiedPush** on the first-run "How should new messages arrive?" screen, or later go to Settings → Parental controls → Message delivery → Change. Enter `https://<hostname>.<tailnet>.ts.net:8443` and tap Continue. The same screen then shows "UnifiedPush: working" once MollySocket has registered; until then the app stays connected on its own. No QR code is needed.
+3. Easiest: on this server, open the device's page → **Messenger settings**, enter `https://<hostname>.<tailnet>.ts.net:8443` as the MollySocket address and save. The phone switches to UnifiedPush on its own (launcher v0.59.0 and Kids MDM IM v0.15 or newer).
+
+   Or on the kid's phone, in **Kids MDM IM**: pick **UnifiedPush** on the first-run "How should new messages arrive?" screen, or later go to Settings → Parental controls → Message delivery → Change. Enter `https://<hostname>.<tailnet>.ts.net:8443` and tap Continue. The same screen then shows "UnifiedPush: working" once MollySocket has registered; until then the app stays connected on its own. No QR code is needed.
 
    (Plain Molly instead: Settings → Notifications → delivery method **UnifiedPush** → "MollySocket server" → enter the same address → scan the QR code it shows.)
 
