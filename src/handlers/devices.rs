@@ -100,17 +100,17 @@ pub async fn create_device(
     .await
     .expect("failed to create device");
 
-    // Kiosk mode on, with the full always-on feature set, is the default for every newly
-    // enrolled device now - previously every new device started wide open, requiring an admin to
-    // remember to turn kiosk mode on (and, before that got simplified too, separately check the
-    // notifications/power-button boxes) every single time. Still just a starting point, not
-    // mandatory: the "Restrict this phone to only the apps allowed below" checkbox on the device's
-    // own page is untouched, so unchecking it after enrollment still fully disables kiosk mode.
+    // Kiosk mode on, with the full always-on feature set, and only Settings allowed - see
+    // [DEFAULT_ALLOWLIST]. Kiosk mode only engages once the allowlist has something in it, so
+    // before v0.30.0 a new phone started with every preinstalled app showing and the parent had to
+    // untick them one by one.
     sqlx::query(
-        "INSERT INTO device_policy (device_id, kiosk_desired, lock_task_features) VALUES (?, 1, ?)",
+        "INSERT INTO device_policy (device_id, kiosk_desired, lock_task_features, allowlist_json) \
+         VALUES (?, 1, ?, ?)",
     )
     .bind(id)
     .bind(DEFAULT_LOCK_TASK_FEATURES)
+    .bind(serde_json::to_string(DEFAULT_ALLOWLIST).expect("a list of strings always serializes"))
     .execute(&state.db)
     .await
     .ok();
@@ -195,6 +195,18 @@ const LOCK_FEATURE_KEYGUARD: i64 = 32;
 /// one is always on whenever kiosk mode is - so this is just the one value `lock_task_features`
 /// ever takes for a kiosk-mode device. Used both there and in `create_device`, so a newly enrolled
 /// device starts with the exact same features a save from the device detail page would produce.
+/// What a newly added device starts out allowing (v0.30.0): just the Settings app. Every other
+/// launchable app - all the preinstalled ones - is hidden on the phone and kiosk mode engages as
+/// soon as it enrolls; the parent ticks back what they want under "Allowed apps". Apps picked
+/// under "Apps to install" are added automatically as before. Not a special case anywhere else:
+/// the Play Store keeps its own "paused - works in the background" treatment when unticked, and
+/// the launcher never touches core system components (only apps with a launcher icon). Existing
+/// devices are unaffected - this only seeds a new device's policy row.
+const DEFAULT_ALLOWLIST: &[&str] = &["com.android.settings"];
+
+/// What [remove_from_allowlist] leaves behind when the last allowed app is unticked - see there.
+const NOTHING_ELSE_ALLOWED: &str = "com.kidslauncher.mdm";
+
 const DEFAULT_LOCK_TASK_FEATURES: i64 = LOCK_FEATURE_SYSTEM_INFO
     | LOCK_FEATURE_HOME
     | LOCK_FEATURE_OVERVIEW
@@ -821,6 +833,13 @@ async fn remove_from_allowlist(state: &AppState, device_id: i64, package_name: &
     packages.retain(|p| p != package_name);
     if packages.len() == original_len {
         return;
+    }
+    // An empty allowlist means "no restriction" to the phone - unticking the last allowed app
+    // would show every app again and turn kiosk mode off, the opposite of what was meant. Keep
+    // the launcher's own package instead: the phone never hides itself, so a list holding only
+    // it means "nothing else allowed" and kiosk mode stays on (v0.30.0).
+    if packages.is_empty() {
+        packages.push(NOTHING_ELSE_ALLOWED.to_string());
     }
 
     let Ok(json) = serde_json::to_string(&packages) else {
