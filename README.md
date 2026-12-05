@@ -6,6 +6,7 @@ Designed to run on very light hardware (a Raspberry Pi Zero 2 W is the reference
 
 ## Features
 
+- **Set up a phone over Wi-Fi** - turn on Wireless debugging on a freshly reset phone and scan a QR code on the phone's page here; the server pairs with the phone itself (no computer, no `adb` program), installs the launcher, puts it in charge, enrolls it, and switches Developer options back off. Works on Android 14+ phones, including GrapheneOS and Google devices whose setup wizard refuses QR provisioning.
 - **Device enrollment** via a short, one-shot, human-typeable code - no QR scanning or manually typing server URLs/tokens on the phone.
 - **App allowlist**, built from the phone's own self-reported installed-app list (real checkboxes, not hand-typed Android package names).
 - **Kiosk (lock-task) mode** with per-device control over which system chrome stays available while pinned - status bar, notifications, home button, recents, power menu, lock screen.

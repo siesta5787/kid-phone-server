@@ -64,6 +64,8 @@ pub struct DevicePolicy {
     pub im_mollysocket_url: Option<String>,
     /// Goes up on every save of the Messenger page; 0 = never saved.
     pub im_settings_revision: i64,
+    /// Whether the phone may have USB / Wireless debugging - see migrations/0031_allow_debugging.sql.
+    pub allow_debugging: bool,
 }
 
 impl DevicePolicy {
@@ -460,6 +462,9 @@ pub struct PolicyResponse {
     /// Kids MDM IM settings from the device's Messenger page (launcher v0.59.0+ passes them on).
     /// None until that page has been saved once. See `handlers::messenger`.
     pub im_config: Option<ImConfigPolicy>,
+    /// False (the default) = launcher v0.60.0+ blocks USB / Wireless debugging and Developer
+    /// options. See migrations/0031_allow_debugging.sql.
+    pub allow_debugging: bool,
 }
 
 /// The messenger's parental controls as the launcher hands them to Kids MDM IM. The messenger

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include "partials/head.html" %}
+</head>
+<body>
+{% include "partials/app_header.html" %}
+<main class="container container-narrow">
+    <div class="page-header">
+        <h1>Set up {{ device.name }}</h1>
+    </div>
+    <p class="subtitle">This server installs Kids Launcher on the phone over Wi-Fi, puts it in charge, and enrolls it - no cables and no computer needed. Works on Android 14 or newer, including GrapheneOS.</p>
+
+    {% if let Some(problem) = blocker %}
+    <div class="card" style="border-color:#dc2626;">
+        <p><strong>Not ready yet.</strong> {{ problem }}</p>
+    </div>
+    {% else %}
+
+    <div class="card">
+        <h2>1. Get the phone ready</h2>
+        <ol>
+            <li>Factory reset the phone, or use one fresh out of the box. Go through setup but <strong>skip signing in to Google</strong> (or any account) - Android only lets an app take charge of a phone with no accounts. You can sign in after setup.</li>
+            <li>Connect the phone to the <strong>same Wi-Fi</strong> as this server.</li>
+            <li>Open <strong>Settings → About phone</strong> and tap <strong>Build number</strong> 7 times to turn on Developer options.</li>
+            <li>Open <strong>Settings → System → Developer options → Wireless debugging</strong>, turn it on and tap <strong>Allow</strong>.</li>
+        </ol>
+        <p class="subtitle">Setting the phone's screen timeout to a few minutes helps - the pairing screen closes when the phone locks.</p>
+    </div>
+
+    <div class="card">
+        <h2>2. Scan this with the phone</h2>
+        <p>In Wireless debugging, tap <strong>Pair device with QR code</strong> and scan:</p>
+        <div class="qr-code">{{ qr_svg|safe }}</div>
+        <p class="subtitle">This code only works while this page is open. Reloading the page makes a new one.</p>
+        <details>
+            <summary>Can't scan? Use a pairing code instead</summary>
+            <form id="code-form" style="margin-top:12px;">
+                <p class="subtitle">On the phone, tap <strong>Pair device with pairing code</strong> and keep that screen open.</p>
+                <label for="code">Wi-Fi pairing code</label>
+                <input type="text" id="code" name="code" inputmode="numeric" autocomplete="off" placeholder="123456">
+
+                <label for="pair_address">IP address &amp; Port under the code (optional)</label>
+                <input type="text" id="pair_address" name="pair_address" autocomplete="off" placeholder="192.168.0.63:37899">
+
+                <label for="connect_address">IP address &amp; Port at the top of the Wireless debugging screen (only if asked)</label>
+                <input type="text" id="connect_address" name="connect_address" autocomplete="off" placeholder="192.168.0.63:36483">
+
+                <button type="submit">Start</button>
+                <p class="error" id="code-error" hidden></p>
+            </form>
+        </details>
+    </div>
+
+    <div class="card" id="setup-progress">
+        <h2>3. Progress</h2>
+        <ul id="steps" class="setup-steps"></ul>
+        <p id="setup-result"></p>
+    </div>
+
+    <script>
+    (function () {
+        var stepsEl = document.getElementById('steps');
+        var resultEl = document.getElementById('setup-result');
+        var finished = false;
+
+        function render(p) {
+            stepsEl.innerHTML = '';
+            (p.steps || []).forEach(function (s) {
+                var li = document.createElement('li');
+                li.textContent = s;
+                stepsEl.appendChild(li);
+            });
+            resultEl.className = '';
+            if (p.state === 'done') {
+                resultEl.innerHTML = '';
+                var strong = document.createElement('strong');
+                strong.textContent = p.note ? 'Almost done. ' : 'All set! ';
+                resultEl.appendChild(strong);
+                resultEl.appendChild(document.createTextNode(p.note || 'The phone is set up and enrolled. '));
+                var a = document.createElement('a');
+                a.href = '/devices/{{ device.id }}';
+                a.textContent = 'Open the device page';
+                resultEl.appendChild(document.createTextNode(' '));
+                resultEl.appendChild(a);
+                finished = true;
+            } else if (p.state === 'failed') {
+                resultEl.className = 'error';
+                resultEl.textContent = p.error + ' Reload this page to try again.';
+                finished = true;
+            } else if (p.state === 'cancelled') {
+                resultEl.textContent = 'Stopped - setup was started again from another page or tab.';
+                finished = true;
+            } else {
+                resultEl.textContent = p.state === 'waiting' ? '' : 'Working… keep the phone on and nearby.';
+            }
+        }
+
+        function poll() {
+            if (finished) return;
+            fetch('/devices/{{ device.id }}/setup/status')
+                .then(function (r) { return r.json(); })
+                .then(render)
+                .catch(function () {})
+                .then(function () { if (!finished) setTimeout(poll, 1500); });
+        }
+        poll();
+
+        document.getElementById('code-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var err = document.getElementById('code-error');
+            err.hidden = true;
+            fetch('/devices/{{ device.id }}/setup/code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(new FormData(this)).toString()
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    if (res.error) {
+                        err.textContent = res.error;
+                        err.hidden = false;
+                        return;
+                    }
+                    finished = false;
+                    document.getElementById('setup-progress').scrollIntoView({ behavior: 'smooth' });
+                    poll();
+                });
+        });
+    })();
+    </script>
+    {% endif %}
+</main>
+</body>
+</html>

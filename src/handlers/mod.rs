@@ -10,6 +10,7 @@ pub mod google_play;
 pub mod journal;
 pub mod locate;
 pub mod messenger;
+pub mod phone_setup;
 pub mod provisioning;
 pub mod schedules;
 pub mod settings;

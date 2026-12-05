@@ -1,3 +1,4 @@
+mod adb;
 mod apk;
 mod box_api;
 mod direct;
@@ -52,6 +53,7 @@ async fn main() {
     // upstream (DNS-over-TLS) forwarding silently fails with
     // NetError(NoConnections), no clearer error given. "ring" to match
     // hickory-resolver's "tls-ring" feature.
+    #[allow(deprecated)] // rustls 0.23.48: ring has no post-quantum key exchange; fine here
     rustls::crypto::ring::default_provider()
         .install_default()
         .expect("failed to install default rustls crypto provider");
@@ -167,6 +169,19 @@ async fn main() {
         .route(
             "/devices/{id}/provision",
             get(handlers::provisioning::provision_form),
+        )
+        .route("/devices/{id}/setup", get(handlers::phone_setup::show))
+        .route(
+            "/devices/{id}/setup/code",
+            post(handlers::phone_setup::start_with_code),
+        )
+        .route(
+            "/devices/{id}/setup/status",
+            get(handlers::phone_setup::status),
+        )
+        .route(
+            "/devices/{id}/allow-debugging",
+            post(handlers::devices::set_allow_debugging),
         )
         .route("/devices/{id}", get(handlers::devices::view_device))
         .route(

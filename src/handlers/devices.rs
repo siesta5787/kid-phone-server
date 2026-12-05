@@ -237,6 +237,8 @@ struct DeviceDetailTemplate {
     /// The "Apps that skip the content filter" checkboxes - see [set_vpn_bypass].
     vpn_bypass_apps: Vec<VpnBypassRow>,
     vpn_bypass_count: usize,
+    /// See [set_allow_debugging].
+    allow_debugging: bool,
 }
 
 struct VpnBypassRow {
@@ -642,6 +644,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             app_groups_note,
             vpn_bypass_apps,
             vpn_bypass_count,
+            allow_debugging: policy.allow_debugging,
         }
         .render()
         .unwrap(),
@@ -1041,6 +1044,35 @@ pub async fn set_vpn_bypass(
     let _ = state.command_notify.send(id);
 
     Redirect::to(&format!("/devices/{id}#vpn-bypass"))
+}
+
+#[derive(Deserialize)]
+pub struct AllowDebuggingForm {
+    /// Present ("on") when the checkbox is ticked, absent when it isn't.
+    allow: Option<String>,
+}
+
+/// "Allow debugging" on the device page - lets a parent turn adb back on for troubleshooting.
+/// Launcher v0.60.0+ blocks it otherwise (see migrations/0031_allow_debugging.sql).
+pub async fn set_allow_debugging(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Extension(_admin): Extension<CurrentAdmin>,
+    Form(form): Form<AllowDebuggingForm>,
+) -> impl IntoResponse {
+    sqlx::query(
+        "UPDATE device_policy SET allow_debugging = ?, updated_at = datetime('now') \
+         WHERE device_id = ?",
+    )
+    .bind(form.allow.is_some())
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .ok();
+
+    let _ = state.command_notify.send(id);
+
+    Redirect::to(&format!("/devices/{id}#debugging"))
 }
 
 pub async fn delete_device(

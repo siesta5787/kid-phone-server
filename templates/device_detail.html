@@ -13,7 +13,8 @@
     {% if let Some(code) = device.enrollment_code %}
     <div class="card enrollment-card">
         <h2>Not enrolled yet</h2>
-        <p>On the phone, open Settings and enter this code:</p>
+        <p><a href="/devices/{{ device.id }}/setup" class="button">Set up over Wi-Fi</a></p>
+        <p class="subtitle">The easiest way: this server installs Kids Launcher on the phone and enrolls it for you. Or, if Kids Launcher is already in charge of the phone, open its Settings and enter this code:</p>
         <p class="enrollment-code">{{ code }}</p>
         <p class="subtitle">This code expires soon. If it stops working before the phone is set up, generate a new one.</p>
         <form method="post" action="/devices/{{ device.id }}/regenerate-code">
@@ -227,6 +228,18 @@
             </form>
         </details>
         {% endif %}
+    </div>
+
+    <div class="card" id="debugging">
+        <h2>Debugging</h2>
+        <p class="subtitle">USB and Wireless debugging (adb) can get around every control on the phone, so Kids Launcher keeps them and Developer options switched off. Turn this on only to troubleshoot, then off again. Needs launcher v0.60.0 or newer.</p>
+        <form method="post" action="/devices/{{ device.id }}/allow-debugging">
+            <label class="checkbox-row">
+                <input type="checkbox" name="allow" {% if allow_debugging %}checked{% endif %} onchange="this.form.submit()">
+                Allow debugging on this phone
+            </label>
+        </form>
+        <p class="subtitle">Phone factory reset? <a href="/devices/{{ device.id }}/setup">Set it up again over Wi-Fi</a>.</p>
     </div>
 
     <div class="card">
