@@ -11,6 +11,10 @@
     </div>
     <p class="subtitle">This QR code carries a fresh one-shot enrollment code for this device, plus your server URL and Tailscale key from <a href="/settings/provisioning">Provisioning settings</a> - scanning it does setup and enrollment in one step. It goes stale the moment you leave this page or generate another one, same as a plain enrollment code.</p>
 
+    <div class="card">
+        <p><strong>Easier and more reliable:</strong> <a href="/devices/{{ device.id }}/setup">set this phone up over Wi-Fi</a> instead. Some phones' setup wizards (Google devices on Android 16, GrapheneOS) refuse the QR code below.</p>
+    </div>
+
     {% if missing_server_url %}
     <div class="card" style="border-color:#dc2626;">
         <p><strong>No server URL configured yet.</strong> Set one on the <a href="/settings/provisioning">Provisioning settings</a> page first, or this QR code won't be able to auto-enroll the device - you'd still need to type it in by hand afterward.</p>

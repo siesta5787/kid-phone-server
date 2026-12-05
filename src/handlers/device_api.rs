@@ -211,6 +211,7 @@ pub async fn policy(
         app_groups,
         vpn_bypass_packages,
         im_config,
+        allow_debugging: policy.allow_debugging,
     })
     .into_response()
 }

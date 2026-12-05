@@ -38,7 +38,7 @@ use crate::models::{Device, ProvisioningSettings};
 /// is published as one since launcher v0.52.5 (see that repo's CLAUDE.md) - so
 /// this QR code stays valid across every new build with nothing to regenerate.
 /// (Before that it pointed at a rolling `pre-release` prerelease tag.)
-const ADMIN_COMPONENT: &str =
+pub(crate) const ADMIN_COMPONENT: &str =
     "com.kidslauncher.mdm/com.kidslauncher.mdm.server.MdmDeviceAdminReceiver";
 
 /// SHA-256 digest of the shared Kids MDM release key's certificate (the launcher
