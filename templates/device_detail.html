@@ -126,31 +126,38 @@
         <a href="/devices/{{ device.id }}/browser-history" class="button-small">View history</a>
     </div>
 
-    <div class="card">
+    <div class="card apps-card" id="apps">
+        <span id="apps-preinstalled"></span>
         <h2>Apps</h2>
-        <p class="subtitle">Every app currently on this device, plus anything from the <a href="/apps">Apps</a> catalog it doesn't have yet. Checking a preinstalled or already-installed app allows it; checking one that isn't installed installs and allows it. Unchecking disallows it - and uninstalls it too, unless it's preinstalled and can't be removed. Each checkbox saves itself immediately - no separate Save button.</p>
+        <div class="tabs" role="tablist">
+            <button type="button" class="tab" role="tab" data-tab-button="catalog" aria-selected="true">App Catalog</button>
+            <button type="button" class="tab" role="tab" data-tab-button="preinstalled" aria-selected="false">Preinstalled</button>
+        </div>
         {% if apps.is_empty() %}
-        <p class="subtitle">Nothing to show yet - the phone hasn't reported its installed apps, and nothing's been added to the <a href="/apps">Apps</a> catalog either.</p>
+        <p class="subtitle">Nothing to show yet.</p>
         {% else %}
-        <div class="app-checkbox-list" data-install-status-url="/devices/{{ device.id }}/install-status">
+        <div class="app-list" data-install-status-url="/devices/{{ device.id }}/install-status">
             {% for app in apps %}
             {% if app.is_launcher %}
-            <label class="checkbox-row">
+            <label class="checkbox-row" data-tab="catalog">
                 <input type="checkbox" checked disabled>
-                {{ app.label }} (launcher - always installed)
-                <span class="app-status">{{ app.status_label }}</span>
+                {{ app.label }}
+                <span class="app-status">Always installed</span>
             </label>
             {% else %}
-            <form method="post" action="/devices/{{ device.id }}/apps/toggle">
+            <form method="post" action="/devices/{{ device.id }}/apps/toggle" data-tab="{% if app.preinstalled %}preinstalled{% else %}catalog{% endif %}">
                 <input type="hidden" name="package_name" value="{{ app.package_name }}">
+                <input type="hidden" name="tab" value="{% if app.preinstalled %}preinstalled{% else %}catalog{% endif %}">
                 {% if let Some(tracked_app_id) = app.tracked_app_id %}
                 <input type="hidden" name="tracked_app_id" value="{{ tracked_app_id }}">
                 {% endif %}
                 <label class="checkbox-row">
                     <input type="checkbox" name="selected" {% if app.checked %}checked{% endif %} onchange="this.form.submit()">
                     {{ app.label }}
+                    {% if !(app.preinstalled && app.status_label == "Preinstalled") %}
                     <span class="app-status" data-installing="{{ app.is_installing }}" data-failed="{{ app.install_failed }}" data-awaiting="{{ app.awaiting_install }}" data-update="{{ app.is_update }}"{% if let Some(tid) = app.tracked_app_id %} data-tracked-app-id="{{ tid }}"{% endif %}>{{ app.status_label }}</span>
-                    {% if app.show_no_release_hint %} <span class="subtitle">(no release yet - won't install until one's added)</span>{% endif %}
+                    {% endif %}
+                    {% if app.show_no_release_hint %} <span class="subtitle">(no release yet)</span>{% endif %}
                 </label>
                 {% if !app.failure_text.is_empty() %}
                 <p class="subtitle" style="margin:-8px 0 12px 28px; color:var(--color-danger);">Why: {{ app.failure_text }}</p>
@@ -158,8 +165,35 @@
             </form>
             {% endif %}
             {% endfor %}
+            <p class="subtitle" data-tab-empty hidden>None reported by this phone yet.</p>
         </div>
         {% endif %}
+        <script>
+        (function () {
+            var card = document.getElementById('apps');
+            var buttons = card.querySelectorAll('[data-tab-button]');
+            function show(name) {
+                buttons.forEach(function (b) {
+                    b.setAttribute('aria-selected', b.getAttribute('data-tab-button') === name ? 'true' : 'false');
+                });
+                var visible = 0;
+                card.querySelectorAll('[data-tab]').forEach(function (row) {
+                    row.hidden = row.getAttribute('data-tab') !== name;
+                    if (!row.hidden) visible++;
+                });
+                var empty = card.querySelector('[data-tab-empty]');
+                if (empty) empty.hidden = visible > 0;
+            }
+            buttons.forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var name = b.getAttribute('data-tab-button');
+                    show(name);
+                    history.replaceState(null, '', name === 'preinstalled' ? '#apps-preinstalled' : '#apps');
+                });
+            });
+            show(location.hash === '#apps-preinstalled' ? 'preinstalled' : 'catalog');
+        })();
+        </script>
     </div>
 
     {# Live install progress (no full reloads): static/progress.js polls this device's reported

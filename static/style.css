@@ -485,6 +485,44 @@ th {
     margin: 0;
 }
 
+/* Device page Apps card: no inner box, a little less side padding so rows get more width. */
+.apps-card {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+.app-list [hidden] {
+    display: none;
+}
+
+.tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 16px;
+    background: var(--color-bg);
+    border-radius: 10px;
+}
+
+.tabs .tab {
+    flex: 1;
+    background: transparent;
+    color: var(--color-text-muted);
+    padding: 8px 12px;
+    font-weight: 600;
+}
+
+.tabs .tab:hover {
+    background: transparent;
+    color: var(--color-text);
+}
+
+.tabs .tab[aria-selected="true"] {
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow);
+}
+
 .app-checkbox-list {
     max-height: 320px;
     overflow-y: auto;
