@@ -1,0 +1,20 @@
+{# One row of the device page's Apps card (device_detail.html) - `app` is a UnifiedAppRow. #}
+<form method="post" action="/devices/{{ device.id }}/apps/toggle" data-tab="{% if app.in_catalog %}catalog{% else %}preinstalled{% endif %}">
+    <input type="hidden" name="package_name" value="{{ app.package_name }}">
+    <input type="hidden" name="tab" value="{% if app.in_catalog %}catalog{% else %}preinstalled{% endif %}">
+    {% if let Some(tracked_app_id) = app.tracked_app_id %}
+    <input type="hidden" name="tracked_app_id" value="{{ tracked_app_id }}">
+    {% endif %}
+    <label class="checkbox-row">
+        <input type="checkbox" name="selected" {% if app.checked %}checked{% endif %} onchange="this.form.submit()">
+        {{ app.label }}
+        {# On the Preinstalled tab, only labels that say something (Paused…, Setting up…). #}
+        {% if app.in_catalog || (app.status_label != "Preinstalled" && app.status_label != "Installed" && app.status_label != "Not set up on the phone") %}
+        <span class="app-status" data-installing="{{ app.is_installing }}" data-failed="{{ app.install_failed }}" data-awaiting="{{ app.awaiting_install }}" data-update="{{ app.is_update }}"{% if let Some(tid) = app.tracked_app_id %} data-tracked-app-id="{{ tid }}"{% endif %}>{{ app.status_label }}</span>
+        {% endif %}
+        {% if app.show_no_release_hint %} <span class="subtitle">(no release yet)</span>{% endif %}
+    </label>
+    {% if !app.failure_text.is_empty() %}
+    <p class="subtitle" style="margin:-8px 0 12px 28px; color:var(--color-danger);">Why: {{ app.failure_text }}</p>
+    {% endif %}
+</form>

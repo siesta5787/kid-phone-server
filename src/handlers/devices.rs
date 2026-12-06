@@ -148,14 +148,16 @@ pub async fn regenerate_code(
 /// for yet - it can never be matched against a real installed app by name, so it always shows as
 /// `NotInstalled` until an admin adds one (see `tracked_apps.rs`).
 struct UnifiedAppRow {
-    /// Shown on the "Preinstalled" tab rather than "App Catalog": the phone reports it as
-    /// preinstalled and it isn't a catalog app (a catalog app the phone happens to ship with, e.g.
-    /// Chrome once added, stays under App Catalog so it's listed once).
-    preinstalled: bool,
+    /// On the "App Catalog" tab: a catalog app (installed or not). Everything else the phone
+    /// reports - preinstalled apps, and apps Google Play put there itself (SafetyCore, Key
+    /// Verifier, ...) - is on the "Preinstalled" tab.
+    in_catalog: bool,
+    /// A preinstalled app that's on the phone but not set up for its user, and not ticked -
+    /// folded into the Preinstalled tab's collapsed "Not set up on this phone" section.
+    not_set_up: bool,
     package_name: String,
     label: String,
     tracked_app_id: Option<i64>,
-    is_launcher: bool,
     checked: bool,
     /// Precomputed display text rather than a template-side call to `status.label()` - lets a
     /// `NotInstalled` row show live download progress ("Installing 42%") instead of the plain
@@ -255,6 +257,8 @@ struct DeviceDetailTemplate {
     vpn_bypass_count: usize,
     /// See [set_allow_debugging].
     allow_debugging: bool,
+    /// How many rows go in the Preinstalled tab's collapsed "Not set up on this phone" section.
+    not_set_up_count: usize,
 }
 
 struct VpnBypassRow {
@@ -491,6 +495,10 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
         let tracked_match = all_tracked
             .iter()
             .find(|t| !t.package_name.is_empty() && t.package_name == app.package_name);
+        // The launcher itself isn't listed - it's always installed and always allowed.
+        if tracked_match.is_some_and(|t| t.is_launcher) {
+            continue;
+        }
         // An update on its way - only while it's downloading: once the phone reports 100% the
         // installed version is about to be replaced, so "Installed" is right again.
         let updating = tracked_match
@@ -522,10 +530,10 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             checked,
             tracked_app_id: tracked_match.map(|t| t.id),
             show_no_release_hint: false,
-            preinstalled: app.preinstalled && tracked_match.is_none(),
+            in_catalog: tracked_match.is_some(),
+            not_set_up: !app.installed && !checked,
             package_name: app.package_name.clone(),
             label: app.label.clone(),
-            is_launcher: false,
         });
         seen_packages.insert(app.package_name.clone());
     }
@@ -568,39 +576,14 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             checked: selected_app_ids.contains(&t.id),
             tracked_app_id: Some(t.id),
             show_no_release_hint: !has_release,
-            preinstalled: false,
+            in_catalog: true,
+            not_set_up: false,
             package_name: t.package_name.clone(),
             label: t.name.clone(),
-            is_launcher: false,
         });
     }
 
     apps.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
-
-    // The launcher's own row is pinned first rather than sorted alphabetically with everything
-    // else - it's not really "one app among many" the way the rest of this list is, it's the
-    // thing enforcing the rest of this list, so calling that out up top reads better than letting
-    // it land wherever its name happens to sort.
-    if let Some(launcher) = all_tracked.iter().find(|t| t.is_launcher) {
-        apps.insert(
-            0,
-            UnifiedAppRow {
-                status_label: "Installed".to_string(),
-                is_update: true,
-                is_installing: false,
-                install_failed: false,
-                failure_text: String::new(),
-                awaiting_install: false,
-                checked: true,
-                tracked_app_id: Some(launcher.id),
-                show_no_release_hint: false,
-                preinstalled: false,
-                package_name: launcher.package_name.clone(),
-                label: launcher.name.clone(),
-                is_launcher: true,
-            },
-        );
-    }
 
     let offline_override_used = latest_status
         .as_ref()
@@ -644,6 +627,8 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
     let app_groups_note = app_groups::usage_note(&groups, latest_status.as_ref());
     let app_groups = app_groups::summaries(&groups, now_ms, &today);
 
+    let not_set_up_count = apps.iter().filter(|a| a.not_set_up).count();
+
     Html(
         DeviceDetailTemplate {
             title: device.name.clone(),
@@ -664,6 +649,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             vpn_bypass_apps,
             vpn_bypass_count,
             allow_debugging: policy.allow_debugging,
+            not_set_up_count,
         }
         .render()
         .unwrap(),
