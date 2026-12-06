@@ -138,33 +138,20 @@
         {% else %}
         <div class="app-list" data-install-status-url="/devices/{{ device.id }}/install-status">
             {% for app in apps %}
-            {% if app.is_launcher %}
-            <label class="checkbox-row" data-tab="catalog">
-                <input type="checkbox" checked disabled>
-                {{ app.label }}
-                <span class="app-status">Always installed</span>
-            </label>
-            {% else %}
-            <form method="post" action="/devices/{{ device.id }}/apps/toggle" data-tab="{% if app.preinstalled %}preinstalled{% else %}catalog{% endif %}">
-                <input type="hidden" name="package_name" value="{{ app.package_name }}">
-                <input type="hidden" name="tab" value="{% if app.preinstalled %}preinstalled{% else %}catalog{% endif %}">
-                {% if let Some(tracked_app_id) = app.tracked_app_id %}
-                <input type="hidden" name="tracked_app_id" value="{{ tracked_app_id }}">
-                {% endif %}
-                <label class="checkbox-row">
-                    <input type="checkbox" name="selected" {% if app.checked %}checked{% endif %} onchange="this.form.submit()">
-                    {{ app.label }}
-                    {% if !(app.preinstalled && app.status_label == "Preinstalled") %}
-                    <span class="app-status" data-installing="{{ app.is_installing }}" data-failed="{{ app.install_failed }}" data-awaiting="{{ app.awaiting_install }}" data-update="{{ app.is_update }}"{% if let Some(tid) = app.tracked_app_id %} data-tracked-app-id="{{ tid }}"{% endif %}>{{ app.status_label }}</span>
-                    {% endif %}
-                    {% if app.show_no_release_hint %} <span class="subtitle">(no release yet)</span>{% endif %}
-                </label>
-                {% if !app.failure_text.is_empty() %}
-                <p class="subtitle" style="margin:-8px 0 12px 28px; color:var(--color-danger);">Why: {{ app.failure_text }}</p>
-                {% endif %}
-            </form>
+            {% if !app.not_set_up %}
+            {% include "partials/app_row.html" %}
             {% endif %}
             {% endfor %}
+            {% if not_set_up_count > 0 %}
+            <details class="not-set-up" data-tab="preinstalled">
+                <summary>Not set up on this phone ({{ not_set_up_count }})</summary>
+                {% for app in apps %}
+                {% if app.not_set_up %}
+                {% include "partials/app_row.html" %}
+                {% endif %}
+                {% endfor %}
+            </details>
+            {% endif %}
             <p class="subtitle" data-tab-empty hidden>None reported by this phone yet.</p>
         </div>
         {% endif %}
