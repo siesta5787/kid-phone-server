@@ -148,6 +148,10 @@ pub async fn regenerate_code(
 /// for yet - it can never be matched against a real installed app by name, so it always shows as
 /// `NotInstalled` until an admin adds one (see `tracked_apps.rs`).
 struct UnifiedAppRow {
+    /// Shown on the "Preinstalled" tab rather than "App Catalog": the phone reports it as
+    /// preinstalled and it isn't a catalog app (a catalog app the phone happens to ship with, e.g.
+    /// Chrome once added, stays under App Catalog so it's listed once).
+    preinstalled: bool,
     package_name: String,
     label: String,
     tracked_app_id: Option<i64>,
@@ -518,6 +522,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             checked,
             tracked_app_id: tracked_match.map(|t| t.id),
             show_no_release_hint: false,
+            preinstalled: app.preinstalled && tracked_match.is_none(),
             package_name: app.package_name.clone(),
             label: app.label.clone(),
             is_launcher: false,
@@ -563,6 +568,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             checked: selected_app_ids.contains(&t.id),
             tracked_app_id: Some(t.id),
             show_no_release_hint: !has_release,
+            preinstalled: false,
             package_name: t.package_name.clone(),
             label: t.name.clone(),
             is_launcher: false,
@@ -588,6 +594,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
                 checked: true,
                 tracked_app_id: Some(launcher.id),
                 show_no_release_hint: false,
+                preinstalled: false,
                 package_name: launcher.package_name.clone(),
                 label: launcher.name.clone(),
                 is_launcher: true,
@@ -745,7 +752,12 @@ pub async fn toggle_app(
     }
 
     let _ = state.command_notify.send(id);
-    Redirect::to(&format!("/devices/{id}"))
+    // Back to the Apps card, on the tab the checkbox was on (the page's script reads the hash).
+    let anchor = match form.get("tab").map(String::as_str) {
+        Some("preinstalled") => "apps-preinstalled",
+        _ => "apps",
+    };
+    Redirect::to(&format!("/devices/{id}#{anchor}"))
 }
 
 /// Whether the device's most recent status report lists this package as installed, and if so,
