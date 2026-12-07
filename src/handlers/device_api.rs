@@ -15,9 +15,9 @@ use crate::models::now_epoch_ms;
 use crate::models::{
     AppGroupPolicy, BrowserHistoryUpload, CommandResultRequest, Device, DeviceCommand,
     DevicePolicy, DnsBlocklistCategory, DnsEventReport, DnsFilterSettings, EnrollRequest,
-    EnrollResponse, GlobalSchedule, InstallProgressReport, InstalledApp, JournalEntryUpload,
-    LockedReportRequest, PendingCommand, PlaySigninRequest, PlaySigninResponse, PolicyResponse,
-    StatusReportRequest, TrackedApp, TrackedAppSplit, TrackedAppUpdate,
+    EnrollResponse, InstallProgressReport, InstalledApp, JournalEntryUpload, LockedReportRequest,
+    PendingCommand, PlaySigninRequest, PlaySigninResponse, PolicyResponse, StatusReportRequest,
+    TrackedApp, TrackedAppSplit, TrackedAppUpdate,
 };
 use crate::security::{self, AuthedDevice};
 
@@ -91,41 +91,14 @@ pub async fn policy(
         .as_deref()
         .and_then(|j| serde_json::from_str::<Vec<String>>(j).ok());
 
-    // Follows the global default schedule unless this device has its own override turned on -
-    // see migrations/0017_schedules_page.sql and handlers::schedules.
-    let (
-        weekday_start_minutes,
-        weekday_end_minutes,
-        weekend_start_minutes,
-        weekend_end_minutes,
-        bedtime_start_minutes,
-        bedtime_end_minutes,
-    ) = if policy.custom_schedule_enabled {
-        (
-            policy.weekday_start_minutes,
-            policy.weekday_end_minutes,
-            policy.weekend_start_minutes,
-            policy.weekend_end_minutes,
-            policy.bedtime_start_minutes,
-            policy.bedtime_end_minutes,
-        )
-    } else {
-        let global =
-            sqlx::query_as::<_, GlobalSchedule>("SELECT * FROM global_schedule WHERE id = 1")
-                .fetch_optional(&state.db)
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-        (
-            global.weekday_start_minutes,
-            global.weekday_end_minutes,
-            global.weekend_start_minutes,
-            global.weekend_end_minutes,
-            global.bedtime_start_minutes,
-            global.bedtime_end_minutes,
-        )
-    };
+    // The phone's own schedule from the Limits page, or the default one - see handlers::limits.
+    let schedule = crate::handlers::limits::schedule_for(&state, policy.schedule_id).await;
+    let weekday_start_minutes = schedule.weekday_start_minutes;
+    let weekday_end_minutes = schedule.weekday_end_minutes;
+    let weekend_start_minutes = schedule.weekend_start_minutes;
+    let weekend_end_minutes = schedule.weekend_end_minutes;
+    let bedtime_start_minutes = schedule.bedtime_start_minutes;
+    let bedtime_end_minutes = schedule.bedtime_end_minutes;
 
     // The oldest undelivered command, if any - marked delivered right here,
     // in the same request that serves it, so a second poll before the device
@@ -404,13 +377,13 @@ pub async fn status(
     .await
     .ok();
 
-    // Latest per-group usage straight onto the group's own row - only the newest report matters
-    // for the device page, so there's no history table. Scoped by device_id so a phone can only
-    // ever update its own groups.
+    // Latest per-group usage straight onto this phone's row for the group - only the newest report
+    // matters, so there's no history table. Scoped by device_id so a phone can only ever update
+    // its own rows.
     for usage in report.app_group_usage.iter().flatten() {
         sqlx::query(
-            "UPDATE app_groups SET used_minutes = ?, usage_day = ?, blocked_reason = ?, \
-             usage_reported_at = datetime('now') WHERE id = ? AND device_id = ?",
+            "UPDATE app_group_devices SET used_minutes = ?, usage_day = ?, blocked_reason = ?, \
+             usage_reported_at = datetime('now') WHERE group_id = ? AND device_id = ?",
         )
         .bind(usage.used_minutes)
         .bind(&usage.day)

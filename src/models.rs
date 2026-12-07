@@ -41,10 +41,8 @@ pub struct DevicePolicy {
     pub override_pin_salt: Option<String>,
     pub quick_controls_mask: i64,
     pub vpn_filter_enabled: bool,
-    /// Whether this device's own weekday/weekend/bedtime *_minutes columns above are actually
-    /// used - if false (the default), it follows [GlobalSchedule] instead and its own columns are
-    /// just whatever was last configured, ignored until this is turned on. See
-    /// `handlers::schedules`.
+    /// Unused since v0.31.0 (as are the *_minutes columns above) - a phone with a custom schedule
+    /// was given its own named [Schedule] by migrations/0032_limits.sql; see [Self::schedule_id].
     pub custom_schedule_enabled: bool,
     /// A parent's "Lock now"/"Unlock now" - `"lock"`, `"unlock"`, or None to follow the schedule.
     /// Use [DevicePolicy::active_lock_override] rather than reading this directly, since it may
@@ -66,6 +64,8 @@ pub struct DevicePolicy {
     pub im_settings_revision: i64,
     /// Whether the phone may have USB / Wireless debugging - see migrations/0031_allow_debugging.sql.
     pub allow_debugging: bool,
+    /// The [Schedule] this phone follows; None = the default one. See migrations/0032_limits.sql.
+    pub schedule_id: Option<i64>,
 }
 
 impl DevicePolicy {
@@ -98,18 +98,21 @@ pub fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Singleton (always `id = 1`) - the schedule every device follows unless it has its own
-/// `device_policy.custom_schedule_enabled` override. See `handlers::schedules`.
+/// A named schedule on the Limits page, shared by any number of phones - see
+/// migrations/0032_limits.sql and `handlers::limits`. A phone follows the one in its
+/// `device_policy.schedule_id`, or the [Self::is_default] one when that's NULL.
 #[derive(sqlx::FromRow, Clone, Default)]
-pub struct GlobalSchedule {
+pub struct Schedule {
     pub id: i64,
+    pub name: String,
+    pub is_default: bool,
     pub weekday_start_minutes: Option<i64>,
     pub weekday_end_minutes: Option<i64>,
     pub weekend_start_minutes: Option<i64>,
     pub weekend_end_minutes: Option<i64>,
     pub bedtime_start_minutes: Option<i64>,
     pub bedtime_end_minutes: Option<i64>,
-    pub updated_at: String,
+    pub created_at: String,
 }
 
 #[derive(sqlx::FromRow, Clone)]
@@ -128,8 +131,10 @@ pub struct DeviceStatus {
     pub usage_access_granted: Option<bool>,
 }
 
-/// A parent-named set of apps on one device sharing one daily limit, allowed-hours window and
-/// pause/allow override - see migrations/0024_app_groups.sql and `handlers::app_groups`.
+/// One app group as it applies to one phone: the shared group's rules (`app_groups`) joined with
+/// that phone's own Pause/Allow and last usage report (`app_group_devices`) - see
+/// migrations/0032_limits.sql and [crate::handlers::app_groups::groups_for_device], which is the
+/// only query that builds it.
 #[derive(sqlx::FromRow, Clone, Default)]
 pub struct AppGroup {
     pub id: i64,

@@ -153,15 +153,27 @@ async fn main() {
     let admin_routes = Router::new()
         .route("/", get(|| async { Redirect::to("/devices") }))
         .route("/devices", get(handlers::devices::list_devices))
-        .route("/schedules", get(handlers::schedules::show_schedules))
+        .route("/limits", get(handlers::limits::show_limits))
+        .route("/limits/schedules", post(handlers::limits::create_schedule))
         .route(
-            "/schedules/global",
-            post(handlers::schedules::save_global_schedule),
+            "/limits/schedules/{sid}",
+            post(handlers::limits::save_schedule),
         )
         .route(
-            "/schedules/device/{id}",
-            post(handlers::schedules::save_device_schedule),
+            "/limits/schedules/{sid}/default",
+            post(handlers::limits::make_default_schedule),
         )
+        .route(
+            "/limits/schedules/{sid}/delete",
+            post(handlers::limits::delete_schedule),
+        )
+        .route("/limits/groups", post(handlers::limits::create_group))
+        .route("/limits/groups/{gid}", post(handlers::limits::save_group))
+        .route(
+            "/limits/groups/{gid}/delete",
+            post(handlers::limits::delete_group),
+        )
+        .route("/schedules", get(handlers::limits::redirect_to_limits))
         .route(
             "/devices/new",
             get(handlers::devices::new_device_form).post(handlers::devices::create_device),
@@ -206,15 +218,7 @@ async fn main() {
         )
         .route(
             "/devices/{id}/app-groups",
-            get(handlers::app_groups::show_app_groups).post(handlers::app_groups::create_group),
-        )
-        .route(
-            "/devices/{id}/app-groups/{gid}",
-            post(handlers::app_groups::update_group),
-        )
-        .route(
-            "/devices/{id}/app-groups/{gid}/delete",
-            post(handlers::app_groups::delete_group),
+            get(handlers::limits::redirect_to_groups),
         )
         .route(
             "/devices/{id}/app-groups/{gid}/override",
