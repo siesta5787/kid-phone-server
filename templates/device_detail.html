@@ -49,7 +49,7 @@
             <button type="submit" class="button-small button-secondary">Back to schedule</button>
         </form>
         {% else %}
-        <p class="subtitle">Following the <a href="/schedules?device={{ device.id }}">schedule</a>. Lock or unlock it right now instead - the phone picks this up within a few seconds if it's online. The unlock code on the phone still works while it's locked.</p>
+        <p class="subtitle">Following the <a href="/limits">schedule</a>. Lock or unlock it right now instead - the phone picks this up within a few seconds if it's online. The unlock code on the phone still works while it's locked.</p>
         {% endif %}
         <form method="post" action="/devices/{{ device.id }}/lock-override" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
             <select name="duration_minutes" aria-label="For how long">
@@ -64,12 +64,9 @@
         </form>
     </div>
 
-    <div class="card" id="app-groups">
-        <h2>App groups</h2>
-        {% if app_groups.is_empty() %}
-        <p class="subtitle">Put apps into groups - like Streaming or Games - to give each group a shared daily time limit and allowed hours, or pause a whole group at once. The apps stay installed; they just can't be opened while their group is blocked.</p>
-        <a href="/devices/{{ device.id }}/app-groups" class="button-small">Set up app groups</a>
-        {% else %}
+    <div class="card" id="limits">
+        <h2>Limits</h2>
+        <p>Schedule: <strong>{{ schedule_name }}</strong></p>
         {% if !app_groups_note.is_empty() %}
         <div class="error">{{ app_groups_note }}</div>
         {% endif %}
@@ -96,17 +93,9 @@
             </form>
         </div>
         {% endfor %}
-        <p class="subtitle">"Allow" lets a group's apps be used even outside its hours or after its time is up - handy for extra time.</p>
-        <a href="/devices/{{ device.id }}/app-groups" class="button-small button-secondary">Edit groups</a>
-        {% endif %}
+        <a href="/limits" class="button-small button-secondary">Manage limits</a>
     </div>
     {% endif %}
-
-    <div class="card">
-        <h2>Schedule</h2>
-        <p class="subtitle">This device follows the global default schedule unless you give it a custom one.</p>
-        <a href="/schedules?device={{ device.id }}" class="button-small">Configure schedule</a>
-    </div>
 
     <div class="card">
         <h2>Conversations</h2>

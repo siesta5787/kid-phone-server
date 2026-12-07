@@ -609,6 +609,57 @@ th {
     }
 }
 
+/* Limits page (templates/limits.html). */
+.limits-card {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+.limits-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.limits-title-row input {
+    flex: 1;
+    margin-bottom: 0;
+    font-weight: 600;
+}
+
+.time-pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.time-pair input[type="time"] {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.time-pair span {
+    color: var(--color-text-muted);
+}
+
+.limits-select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: 1rem;
+    margin-bottom: 14px;
+}
+
+.section-title {
+    margin-top: 8px;
+}
+
 /* Busy indicators - see static/busy.js and the app page's update-check card. */
 .spinner {
     display: inline-block;

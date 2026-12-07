@@ -259,6 +259,8 @@ struct DeviceDetailTemplate {
     allow_debugging: bool,
     /// How many rows go in the Preinstalled tab's collapsed "Not set up on this phone" section.
     not_set_up_count: usize,
+    /// The Limits-page schedule this phone follows.
+    schedule_name: String,
 }
 
 struct VpnBypassRow {
@@ -628,6 +630,9 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
     let app_groups = app_groups::summaries(&groups, now_ms, &today);
 
     let not_set_up_count = apps.iter().filter(|a| a.not_set_up).count();
+    let schedule_name = crate::handlers::limits::schedule_for(&state, policy.schedule_id)
+        .await
+        .name;
 
     Html(
         DeviceDetailTemplate {
@@ -650,6 +655,7 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             vpn_bypass_count,
             allow_debugging: policy.allow_debugging,
             not_set_up_count,
+            schedule_name,
         }
         .render()
         .unwrap(),

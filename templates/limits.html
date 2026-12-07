@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include "partials/head.html" %}
+</head>
+<body>
+{% include "partials/app_header.html" %}
+<main class="container">
+    <div class="page-header">
+        <h1>Limits</h1>
+    </div>
+
+    <h2 id="schedules" class="section-title">Schedules</h2>
+    <p class="subtitle">Each phone follows one schedule - the Default unless you put it on another one. Leave a time blank for no restriction.</p>
+
+    {% for s in schedules %}
+    <div class="card limits-card" id="schedule-{{ s.id }}">
+        <form method="post" action="/limits/schedules/{{ s.id }}">
+            <div class="limits-title-row">
+                <input type="text" name="name" value="{{ s.name }}" maxlength="40" required aria-label="Schedule name">
+                {% if s.is_default %}<span class="app-status">Default</span>{% endif %}
+            </div>
+
+            <label for="wd-start-{{ s.id }}">Weekdays</label>
+            <div class="time-pair">
+                <input type="time" id="wd-start-{{ s.id }}" name="weekday_start" value="{{ s.weekday_start }}" aria-label="Weekdays from">
+                <span>to</span>
+                <input type="time" name="weekday_end" value="{{ s.weekday_end }}" aria-label="Weekdays until">
+            </div>
+            <label for="we-start-{{ s.id }}">Weekends</label>
+            <div class="time-pair">
+                <input type="time" id="we-start-{{ s.id }}" name="weekend_start" value="{{ s.weekend_start }}" aria-label="Weekends from">
+                <span>to</span>
+                <input type="time" name="weekend_end" value="{{ s.weekend_end }}" aria-label="Weekends until">
+            </div>
+            <label for="bt-start-{{ s.id }}">Bedtime</label>
+            <div class="time-pair">
+                <input type="time" id="bt-start-{{ s.id }}" name="bedtime_start" value="{{ s.bedtime_start }}" aria-label="Bedtime from">
+                <span>to</span>
+                <input type="time" name="bedtime_end" value="{{ s.bedtime_end }}" aria-label="Bedtime until">
+            </div>
+
+            <label>Phones</label>
+            {% if s.is_default %}
+            <p class="subtitle">{% if s.default_phone_names.is_empty() %}No phones - every phone is on another schedule.{% else %}{{ s.default_phone_names }}{% endif %}</p>
+            {% else %}
+            {% if s.phones.is_empty() %}
+            <p class="subtitle">No phones added yet.</p>
+            {% endif %}
+            {% for p in s.phones %}
+            <label class="checkbox-row">
+                <input type="checkbox" name="devices" value="{{ p.id }}" {% if p.checked %}checked{% endif %}>
+                {{ p.name }}
+            </label>
+            {% endfor %}
+            {% endif %}
+
+            <button type="submit">Save</button>
+        </form>
+        {% if !s.is_default %}
+        <div class="inline-controls" style="margin-top:12px;">
+            <form method="post" action="/limits/schedules/{{ s.id }}/default">
+                <button type="submit" class="button-small button-secondary">Make default</button>
+            </form>
+            <form method="post" action="/limits/schedules/{{ s.id }}/delete" onsubmit="return confirm('Delete this schedule? Its phones go back to the Default schedule.');">
+                <button type="submit" class="button-small button-danger">Delete</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <form method="post" action="/limits/schedules" class="card limits-card inline-controls">
+        <input type="text" name="name" placeholder="New schedule, e.g. School nights" maxlength="40" required aria-label="New schedule name" style="flex:1; min-width:12em;">
+        <button type="submit" class="button-small">Add schedule</button>
+    </form>
+
+    <h2 id="groups" class="section-title">App groups</h2>
+    <p class="subtitle">A group's apps share one daily limit and allowed hours. Each phone counts its own time.</p>
+
+    {% for g in groups %}
+    <div class="card limits-card" id="group-{{ g.id }}">
+        <form method="post" action="/limits/groups/{{ g.id }}">
+            <div class="limits-title-row">
+                <input type="text" name="name" value="{{ g.name }}" maxlength="40" required aria-label="Group name">
+            </div>
+
+            <label for="limit-{{ g.id }}">Daily limit</label>
+            <select id="limit-{{ g.id }}" name="daily_limit_minutes" class="limits-select">
+                <option value="" {% if g.no_limit %}selected{% endif %}>No limit</option>
+                {% for choice in g.limit_choices %}
+                <option value="{{ choice.minutes }}" {% if choice.selected %}selected{% endif %}>{{ choice.label }} a day</option>
+                {% endfor %}
+            </select>
+
+            <label for="start-{{ g.id }}">Allowed hours</label>
+            <div class="time-pair">
+                <input type="time" id="start-{{ g.id }}" name="allowed_start" value="{{ g.allowed_start }}" aria-label="Allowed from">
+                <span>to</span>
+                <input type="time" name="allowed_end" value="{{ g.allowed_end }}" aria-label="Allowed until">
+            </div>
+
+            <label>Apps</label>
+            {% if g.apps.is_empty() %}
+            <p class="subtitle">No apps to choose from yet - allow some on a phone's page first.</p>
+            {% else %}
+            <div class="app-checkbox-list">
+                {% for app in g.apps %}
+                <label class="checkbox-row">
+                    <input type="checkbox" name="packages" value="{{ app.package_name }}" {% if app.checked %}checked{% endif %}>
+                    {{ app.label }}
+                </label>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <label>Phones</label>
+            {% if !has_phones %}
+            <p class="subtitle">No phones added yet.</p>
+            {% endif %}
+            {% for p in g.phones %}
+            <label class="checkbox-row">
+                <input type="checkbox" name="devices" value="{{ p.id }}" {% if p.attached %}checked{% endif %}>
+                {{ p.name }}
+            </label>
+            {% endfor %}
+
+            <button type="submit">Save</button>
+        </form>
+
+        {% for p in g.phones %}
+        {% if let Some(sum) = p.summary %}
+        <div class="app-group-row">
+            <div class="app-group-title">
+                <strong>{{ p.name }}</strong>
+                <span class="app-status" data-blocked="{{ sum.blocked }}">{{ sum.status_label }}</span>
+            </div>
+            {% if !sum.usage_label.is_empty() %}<p class="subtitle">{{ sum.usage_label }}</p>{% endif %}
+            {% if !p.note.is_empty() %}<p class="subtitle" style="color:var(--color-danger);">{{ p.note }}</p>{% endif %}
+            <form method="post" action="/devices/{{ p.id }}/app-groups/{{ g.id }}/override" class="inline-controls">
+                <input type="hidden" name="back" value="limits">
+                <select name="duration_minutes" aria-label="For how long">
+                    <option value="30">for 30 minutes</option>
+                    <option value="60" selected>for 1 hour</option>
+                    <option value="120">for 2 hours</option>
+                    <option value="240">for 4 hours</option>
+                    <option value="">until I change it</option>
+                </select>
+                <button type="submit" name="action" value="pause" class="button-small">Pause</button>
+                <button type="submit" name="action" value="allow" class="button-small button-secondary">Allow</button>
+                {% if sum.has_override %}
+                <button type="submit" name="action" value="rules" class="button-small button-secondary">Back to rules</button>
+                {% endif %}
+            </form>
+        </div>
+        {% endif %}
+        {% endfor %}
+
+        <form method="post" action="/limits/groups/{{ g.id }}/delete" style="margin-top:12px;" onsubmit="return confirm('Delete this group? Its apps go back to following each phone\'s schedule only.');">
+            <button type="submit" class="button-small button-danger">Delete group</button>
+        </form>
+    </div>
+    {% endfor %}
+
+    <form method="post" action="/limits/groups" class="card limits-card inline-controls">
+        <input type="text" name="name" placeholder="New group, e.g. Streaming" maxlength="40" required aria-label="New group name" style="flex:1; min-width:12em;">
+        <button type="submit" class="button-small">Add group</button>
+    </form>
+</main>
+</body>
+</html>

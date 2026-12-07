@@ -1,40 +1,32 @@
-//! App groups - a parent-named set of apps on one device ("Streaming", "Games") sharing one daily
-//! time limit, one allowed-hours window and one pause/allow override, so a parent manages a few
-//! groups instead of a setting per app. See migrations/0024_app_groups.sql.
+//! App groups as they apply to one phone - see migrations/0032_limits.sql. A group's rules are
+//! shared and edited on the Limits page (`handlers::limits`); each phone counts its own time and
+//! has its own Pause/Allow, which is what this module reads and sets.
 //!
-//! Everyday controls (time used, Pause/Allow) live on the device page - see [summaries]. Setting
-//! groups up lives on its own page (`/devices/{id}/app-groups`) so the device page stays short.
 //! The phone does all the enforcing and time counting against its own clock (kids-launcher-mdm's
-//! `AppGroups.kt`), so it keeps working offline - this module only stores the rules and shows the
-//! phone's last report.
+//! `AppGroups.kt`), so it keeps working offline - this module only shows the phone's last report
+//! and stores the parent's Pause/Allow.
 
-use std::collections::{HashMap, HashSet};
-
-use askama::Template;
-use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::response::{Html, IntoResponse, Redirect};
+use axum::response::{IntoResponse, Redirect};
 use axum::{Extension, Form};
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::handlers::devices::remaining_label;
-use crate::handlers::schedules::{minutes_to_time_input, time_input_to_minutes};
-use crate::models::{AppGroup, Device, DevicePolicy, DeviceStatus, InstalledApp, now_epoch_ms};
+use crate::models::{AppGroup, DeviceStatus, now_epoch_ms};
 use crate::security::CurrentAdmin;
-
-/// Longest group name accepted - it has to fit on one line on the device page.
-const MAX_NAME_CHARS: usize = 40;
-
-/// Daily-limit choices offered in the edit form, in minutes.
-const LIMIT_CHOICES: [i64; 9] = [15, 30, 45, 60, 90, 120, 180, 240, 360];
 
 /// Longest Pause/Allow accepted from the form - anything longer should use "until I change it".
 const MAX_OVERRIDE_MINUTES: i64 = 7 * 24 * 60;
 
+/// The groups this phone is in, each with this phone's own Pause/Allow and usage report.
 pub async fn groups_for_device(state: &AppState, device_id: i64) -> Vec<AppGroup> {
     sqlx::query_as::<_, AppGroup>(
-        "SELECT * FROM app_groups WHERE device_id = ? ORDER BY name COLLATE NOCASE, id",
+        "SELECT g.id, d.device_id, g.name, g.packages_json, g.daily_limit_minutes, \
+         g.allowed_start_minutes, g.allowed_end_minutes, d.override_mode, d.override_until_ms, \
+         d.used_minutes, d.usage_day, d.blocked_reason, d.usage_reported_at, g.created_at \
+         FROM app_groups g JOIN app_group_devices d ON d.group_id = g.id \
+         WHERE d.device_id = ? ORDER BY g.name COLLATE NOCASE, g.id",
     )
     .bind(device_id)
     .fetch_all(&state.db)
@@ -43,7 +35,7 @@ pub async fn groups_for_device(state: &AppState, device_id: i64) -> Vec<AppGroup
 }
 
 /// "45 min", "1 h", "1 h 30 min".
-fn duration_label(minutes: i64) -> String {
+pub fn duration_label(minutes: i64) -> String {
     let (h, m) = (minutes / 60, minutes % 60);
     match (h, m) {
         (0, m) => format!("{m} min"),
@@ -177,311 +169,6 @@ pub fn usage_note(groups: &[AppGroup], latest_status: Option<&DeviceStatus>) -> 
     }
 }
 
-/// One app checkbox on the manage page.
-struct AppChoice {
-    package_name: String,
-    label: String,
-    checked: bool,
-    /// Name of the other group this app is in, if any - ticking it here moves it.
-    other_group: Option<String>,
-}
-
-struct LimitChoice {
-    minutes: i64,
-    label: String,
-    selected: bool,
-}
-
-struct GroupForm {
-    id: i64,
-    name: String,
-    no_limit: bool,
-    limit_choices: Vec<LimitChoice>,
-    allowed_start: String,
-    allowed_end: String,
-    apps: Vec<AppChoice>,
-}
-
-#[derive(Template)]
-#[template(path = "app_groups.html")]
-struct AppGroupsTemplate {
-    title: String,
-    device: Device,
-    groups: Vec<GroupForm>,
-    note: String,
-}
-
-pub async fn show_app_groups(
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-) -> impl IntoResponse {
-    let device = sqlx::query_as::<_, Device>("SELECT * FROM devices WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten();
-    let Some(device) = device else {
-        return (axum::http::StatusCode::NOT_FOUND, "Device not found").into_response();
-    };
-
-    let allowlist: Option<HashSet<String>> =
-        sqlx::query_as::<_, DevicePolicy>("SELECT * FROM device_policy WHERE device_id = ?")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|p| p.allowlist_json)
-            .and_then(|j| serde_json::from_str::<Vec<String>>(&j).ok())
-            .filter(|list| !list.is_empty())
-            .map(|list| list.into_iter().collect());
-
-    let latest_status = sqlx::query_as::<_, DeviceStatus>(
-        "SELECT * FROM device_status WHERE device_id = ? ORDER BY reported_at DESC LIMIT 1",
-    )
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
-
-    // Only apps the kid is actually allowed - a disallowed app is hidden on the phone anyway, so
-    // offering it here would only confuse.
-    let mut candidates: Vec<InstalledApp> = latest_status
-        .as_ref()
-        .and_then(|s| s.installed_apps_json.as_deref())
-        .and_then(|j| serde_json::from_str::<Vec<InstalledApp>>(j).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|a| {
-            allowlist
-                .as_ref()
-                .is_none_or(|al| al.contains(&a.package_name))
-        })
-        .collect();
-    candidates.sort_by_key(|a| a.label.to_lowercase());
-
-    let groups = groups_for_device(&state, id).await;
-    let mut owner: HashMap<String, (i64, String)> = HashMap::new();
-    for g in &groups {
-        for package in g.packages() {
-            owner.insert(package, (g.id, g.name.clone()));
-        }
-    }
-
-    let forms = groups
-        .iter()
-        .map(|g| {
-            let in_group: HashSet<String> = g.packages().into_iter().collect();
-            let mut apps: Vec<AppChoice> = candidates
-                .iter()
-                .map(|a| AppChoice {
-                    package_name: a.package_name.clone(),
-                    label: a.label.clone(),
-                    checked: in_group.contains(&a.package_name),
-                    other_group: owner
-                        .get(&a.package_name)
-                        .filter(|(gid, _)| *gid != g.id)
-                        .map(|(_, name)| name.clone()),
-                })
-                .collect();
-            // Keep packages that are in the group but no longer offered (uninstalled, or taken off
-            // the allowlist) visible, so they can still be unticked.
-            for package in &in_group {
-                if !candidates.iter().any(|a| &a.package_name == package) {
-                    apps.push(AppChoice {
-                        package_name: package.clone(),
-                        label: format!("{package} (not currently on the phone or allowed)"),
-                        checked: true,
-                        other_group: None,
-                    });
-                }
-            }
-
-            let mut limits: Vec<i64> = LIMIT_CHOICES.to_vec();
-            if let Some(current) = g.daily_limit_minutes {
-                if !limits.contains(&current) {
-                    limits.push(current);
-                    limits.sort_unstable();
-                }
-            }
-            GroupForm {
-                id: g.id,
-                name: g.name.clone(),
-                no_limit: g.daily_limit_minutes.is_none(),
-                limit_choices: limits
-                    .into_iter()
-                    .map(|m| LimitChoice {
-                        minutes: m,
-                        label: duration_label(m),
-                        selected: g.daily_limit_minutes == Some(m),
-                    })
-                    .collect(),
-                allowed_start: minutes_to_time_input(g.allowed_start_minutes),
-                allowed_end: minutes_to_time_input(g.allowed_end_minutes),
-                apps,
-            }
-        })
-        .collect();
-
-    Html(
-        AppGroupsTemplate {
-            title: format!("App groups · {}", device.name),
-            note: usage_note(&groups, latest_status.as_ref()),
-            device,
-            groups: forms,
-        }
-        .render()
-        .unwrap(),
-    )
-    .into_response()
-}
-
-#[derive(Deserialize)]
-pub struct CreateGroupForm {
-    name: String,
-}
-
-fn clean_name(raw: &str) -> Option<String> {
-    let name: String = raw.trim().chars().take(MAX_NAME_CHARS).collect();
-    (!name.is_empty()).then_some(name)
-}
-
-pub async fn create_group(
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-    Extension(_admin): Extension<CurrentAdmin>,
-    Form(form): Form<CreateGroupForm>,
-) -> impl IntoResponse {
-    let Some(name) = clean_name(&form.name) else {
-        return Redirect::to(&format!("/devices/{id}/app-groups"));
-    };
-    let new_id: Option<i64> =
-        sqlx::query_scalar("INSERT INTO app_groups (device_id, name) VALUES (?, ?) RETURNING id")
-            .bind(id)
-            .bind(&name)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten();
-    match new_id {
-        Some(gid) => Redirect::to(&format!("/devices/{id}/app-groups#group-{gid}")),
-        None => Redirect::to(&format!("/devices/{id}/app-groups")),
-    }
-}
-
-/// Saves one group's edit form. Takes the raw body rather than `Form<T>` because `packages` is a
-/// repeated checkbox field, which axum's `Form` can't deserialize - see the matching gotcha in
-/// CLAUDE.md. Ticking an app that's in another of this device's groups moves it here, so an app is
-/// never in two groups (which would make "which limit applies?" ambiguous).
-pub async fn update_group(
-    State(state): State<AppState>,
-    Path((id, gid)): Path<(i64, i64)>,
-    Extension(_admin): Extension<CurrentAdmin>,
-    body: Bytes,
-) -> impl IntoResponse {
-    let back = Redirect::to(&format!("/devices/{id}/app-groups#group-{gid}"));
-
-    let mut name = String::new();
-    let mut limit_raw = String::new();
-    let mut start_raw = String::new();
-    let mut end_raw = String::new();
-    let mut packages: Vec<String> = Vec::new();
-    for (key, value) in form_urlencoded::parse(&body) {
-        match &*key {
-            "name" => name = value.into_owned(),
-            "daily_limit_minutes" => limit_raw = value.into_owned(),
-            "allowed_start" => start_raw = value.into_owned(),
-            "allowed_end" => end_raw = value.into_owned(),
-            "packages" => {
-                let package = value.trim().to_string();
-                if !package.is_empty() && !packages.contains(&package) {
-                    packages.push(package);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let Some(name) = clean_name(&name) else {
-        return back;
-    };
-    let daily_limit_minutes = limit_raw
-        .trim()
-        .parse::<i64>()
-        .ok()
-        .filter(|m| (1..=24 * 60).contains(m));
-    let parse_time = |raw: &str| time_input_to_minutes(raw).filter(|m| (0..24 * 60).contains(m));
-    let start = parse_time(start_raw.as_str());
-    let end = parse_time(end_raw.as_str());
-    let (allowed_start, allowed_end) = match (start, end) {
-        (Some(s), Some(e)) if s != e => (Some(s), Some(e)),
-        _ => (None, None),
-    };
-    let Ok(packages_json) = serde_json::to_string(&packages) else {
-        return back;
-    };
-
-    let updated = sqlx::query(
-        "UPDATE app_groups SET name = ?, packages_json = ?, daily_limit_minutes = ?, \
-         allowed_start_minutes = ?, allowed_end_minutes = ? WHERE id = ? AND device_id = ?",
-    )
-    .bind(&name)
-    .bind(&packages_json)
-    .bind(daily_limit_minutes)
-    .bind(allowed_start)
-    .bind(allowed_end)
-    .bind(gid)
-    .bind(id)
-    .execute(&state.db)
-    .await
-    .map(|r| r.rows_affected() > 0)
-    .unwrap_or(false);
-    if !updated {
-        return back;
-    }
-
-    let moved: HashSet<&String> = packages.iter().collect();
-    for other in groups_for_device(&state, id).await {
-        if other.id == gid {
-            continue;
-        }
-        let before = other.packages();
-        let after: Vec<&String> = before.iter().filter(|p| !moved.contains(p)).collect();
-        if after.len() == before.len() {
-            continue;
-        }
-        let Ok(json) = serde_json::to_string(&after) else {
-            continue;
-        };
-        sqlx::query("UPDATE app_groups SET packages_json = ? WHERE id = ?")
-            .bind(&json)
-            .bind(other.id)
-            .execute(&state.db)
-            .await
-            .ok();
-    }
-
-    let _ = state.command_notify.send(id);
-    back
-}
-
-pub async fn delete_group(
-    State(state): State<AppState>,
-    Path((id, gid)): Path<(i64, i64)>,
-    Extension(_admin): Extension<CurrentAdmin>,
-) -> impl IntoResponse {
-    sqlx::query("DELETE FROM app_groups WHERE id = ? AND device_id = ?")
-        .bind(gid)
-        .bind(id)
-        .execute(&state.db)
-        .await
-        .ok();
-    let _ = state.command_notify.send(id);
-    Redirect::to(&format!("/devices/{id}/app-groups"))
-}
-
 #[derive(Deserialize)]
 pub struct GroupOverrideForm {
     /// `pause`, `allow`, or `rules` (clear the override and follow the group's rules again).
@@ -489,9 +176,13 @@ pub struct GroupOverrideForm {
     /// Blank = until the parent changes it.
     #[serde(default)]
     duration_minutes: String,
+    /// `limits` when sent from the Limits page, so the redirect goes back there.
+    #[serde(default)]
+    back: String,
 }
 
-/// The device page's per-group "Pause" / "Allow" / "Back to rules" buttons. Pause blocks the
+/// One phone's "Pause" / "Allow" / "Back to rules" for one group - on the device page's Limits
+/// card and next to each phone on the Limits page. Pause blocks the
 /// group's apps regardless of its limit and hours; Allow lets them be used regardless (e.g. extra
 /// time once today's limit is used up). Same delivery as the screen-time "Lock now": an SSE nudge,
 /// then the phone checks the end time against its own clock.
@@ -501,6 +192,11 @@ pub async fn set_group_override(
     Extension(_admin): Extension<CurrentAdmin>,
     Form(form): Form<GroupOverrideForm>,
 ) -> impl IntoResponse {
+    let back = if form.back == "limits" {
+        Redirect::to(&format!("/limits#group-{gid}"))
+    } else {
+        Redirect::to(&format!("/devices/{id}#limits"))
+    };
     let (mode, until_ms) = match form.action.as_str() {
         "pause" | "allow" => {
             let until_ms = form
@@ -513,12 +209,12 @@ pub async fn set_group_override(
             (Some(form.action.as_str()), until_ms)
         }
         "rules" => (None, None),
-        _ => return Redirect::to(&format!("/devices/{id}")),
+        _ => return back,
     };
 
     sqlx::query(
-        "UPDATE app_groups SET override_mode = ?, override_until_ms = ? \
-         WHERE id = ? AND device_id = ?",
+        "UPDATE app_group_devices SET override_mode = ?, override_until_ms = ? \
+         WHERE group_id = ? AND device_id = ?",
     )
     .bind(mode)
     .bind(until_ms)
@@ -529,7 +225,7 @@ pub async fn set_group_override(
     .ok();
 
     let _ = state.command_notify.send(id);
-    Redirect::to(&format!("/devices/{id}#app-groups"))
+    back
 }
 
 #[cfg(test)]
