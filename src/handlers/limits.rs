@@ -129,6 +129,11 @@ impl RawForm {
 
 /// "Weekdays 7:00 AM to 9:00 PM · Bedtime 9:30 PM to 7:00 AM · 2 phones".
 fn schedule_summary(s: &Schedule, phone_count: usize) -> String {
+    format!("{} · {}", schedule_hours(s), plural(phone_count, "phone"))
+}
+
+/// "Weekdays 7:00 AM to 9:00 PM · Bedtime 9:30 PM to 7:00 AM", or "No time limits".
+pub fn schedule_hours(s: &Schedule) -> String {
     let mut parts = Vec::new();
     for (label, start, end) in [
         ("Weekdays", s.weekday_start_minutes, s.weekday_end_minutes),
@@ -142,7 +147,6 @@ fn schedule_summary(s: &Schedule, phone_count: usize) -> String {
     if parts.is_empty() {
         parts.push("No time limits".to_string());
     }
-    parts.push(plural(phone_count, "phone"));
     parts.join(" · ")
 }
 

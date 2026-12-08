@@ -244,8 +244,6 @@ struct DeviceDetailTemplate {
     /// The parent's "Lock now"/"Unlock now" currently in effect (`"lock"`/`"unlock"`), None when
     /// following the schedule (including once an override has expired).
     lock_override: Option<String>,
-    /// e.g. "for another 45 min" - empty when the override has no end time.
-    lock_override_remaining: String,
     /// Plain-language lock state from the last status report ("Locked (bedtime)" etc).
     lock_state_label: String,
     /// This device's app groups, one line each - see `handlers::app_groups::summaries`.
@@ -259,8 +257,12 @@ struct DeviceDetailTemplate {
     allow_debugging: bool,
     /// How many rows go in the Preinstalled tab's collapsed "Not set up on this phone" section.
     not_set_up_count: usize,
-    /// The Limits-page schedule this phone follows.
+    /// The Limits-page schedule this phone follows, and its hours in one line.
+    schedule_id: i64,
     schedule_name: String,
+    schedule_hours: String,
+    /// The Screen time row's status pill: "Following schedule", "Locked by you for another 45 min"...
+    lock_status_label: String,
 }
 
 struct VpnBypassRow {
@@ -630,9 +632,20 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
     let app_groups = app_groups::summaries(&groups, now_ms, &today);
 
     let not_set_up_count = apps.iter().filter(|a| a.not_set_up).count();
-    let schedule_name = crate::handlers::limits::schedule_for(&state, policy.schedule_id)
-        .await
-        .name;
+    let schedule = crate::handlers::limits::schedule_for(&state, policy.schedule_id).await;
+    let schedule_hours = crate::handlers::limits::schedule_hours(&schedule);
+    let lock_status_label = match lock_override.as_deref() {
+        Some(mode) => format!(
+            "{} by you {}",
+            if mode == "lock" { "Locked" } else { "Unlocked" },
+            if lock_override_remaining.is_empty() {
+                "until you change it"
+            } else {
+                lock_override_remaining.as_str()
+            }
+        ),
+        None => "Following schedule".to_string(),
+    };
 
     Html(
         DeviceDetailTemplate {
@@ -647,7 +660,6 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             apps,
             latest_status,
             lock_override,
-            lock_override_remaining,
             lock_state_label,
             app_groups,
             app_groups_note,
@@ -655,7 +667,10 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
             vpn_bypass_count,
             allow_debugging: policy.allow_debugging,
             not_set_up_count,
-            schedule_name,
+            schedule_id: schedule.id,
+            schedule_name: schedule.name,
+            schedule_hours,
+            lock_status_label,
         }
         .render()
         .unwrap(),
@@ -1014,7 +1029,7 @@ pub async fn set_lock_override(
             (Some(form.action.as_str()), until_ms)
         }
         "schedule" => (None, None),
-        _ => return Redirect::to(&format!("/devices/{id}")),
+        _ => return Redirect::to(&format!("/devices/{id}#limits")),
     };
 
     sqlx::query(
@@ -1030,7 +1045,7 @@ pub async fn set_lock_override(
 
     let _ = state.command_notify.send(id);
 
-    Redirect::to(&format!("/devices/{id}"))
+    Redirect::to(&format!("/devices/{id}#limits"))
 }
 
 /// Saves which apps skip the launcher's content-filter VPN on this device (repeated `packages`
