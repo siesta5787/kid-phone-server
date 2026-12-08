@@ -45,7 +45,7 @@ pub fn duration_label(minutes: i64) -> String {
 }
 
 /// "3:00 PM" for a minutes-since-midnight value.
-fn clock_label(minutes: i64) -> String {
+pub fn clock_label(minutes: i64) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     let suffix = if h < 12 { "AM" } else { "PM" };
     let h12 = match h % 12 {
@@ -57,7 +57,7 @@ fn clock_label(minutes: i64) -> String {
 
 /// The allowed-hours window as text, or None when there isn't one (any time). Same "null or
 /// start == end means no restriction" rule as the phone.
-fn hours_label(start: Option<i64>, end: Option<i64>) -> Option<String> {
+pub fn hours_label(start: Option<i64>, end: Option<i64>) -> Option<String> {
     match (start, end) {
         (Some(s), Some(e)) if s != e => Some(format!("{} to {}", clock_label(s), clock_label(e))),
         _ => None,

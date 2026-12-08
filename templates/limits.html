@@ -11,14 +11,21 @@
     </div>
 
     <h2 id="schedules" class="section-title">Schedules</h2>
-    <p class="subtitle">Each phone follows one schedule - the Default unless you put it on another one. Leave a time blank for no restriction.</p>
+    <p class="subtitle">Each phone follows one schedule - the Default unless you put it on another one. Tap one to edit it.</p>
+    <form method="post" action="/limits/schedules" class="limits-add">
+        <input type="text" name="name" placeholder="New schedule, e.g. School nights" maxlength="40" required aria-label="New schedule name">
+        <button type="submit" class="button-small">Add</button>
+    </form>
 
     {% for s in schedules %}
-    <div class="card limits-card" id="schedule-{{ s.id }}">
+    <details class="card limits-card limits-item" id="schedule-{{ s.id }}">
+        <summary>
+            <span class="limits-item-name">{{ s.name }}{% if s.is_default %} <span class="app-status">Default</span>{% endif %}</span>
+            <span class="limits-item-summary">{{ s.summary }}</span>
+        </summary>
         <form method="post" action="/limits/schedules/{{ s.id }}">
             <div class="limits-title-row">
                 <input type="text" name="name" value="{{ s.name }}" maxlength="40" required aria-label="Schedule name">
-                {% if s.is_default %}<span class="app-status">Default</span>{% endif %}
             </div>
 
             <label for="wd-start-{{ s.id }}">Weekdays</label>
@@ -67,19 +74,22 @@
             </form>
         </div>
         {% endif %}
-    </div>
+    </details>
     {% endfor %}
-
-    <form method="post" action="/limits/schedules" class="card limits-card inline-controls">
-        <input type="text" name="name" placeholder="New schedule, e.g. School nights" maxlength="40" required aria-label="New schedule name" style="flex:1; min-width:12em;">
-        <button type="submit" class="button-small">Add schedule</button>
-    </form>
 
     <h2 id="groups" class="section-title">App groups</h2>
     <p class="subtitle">A group's apps share one daily limit and allowed hours. Each phone counts its own time.</p>
+    <form method="post" action="/limits/groups" class="limits-add">
+        <input type="text" name="name" placeholder="New group, e.g. Streaming" maxlength="40" required aria-label="New group name">
+        <button type="submit" class="button-small">Add</button>
+    </form>
 
     {% for g in groups %}
-    <div class="card limits-card" id="group-{{ g.id }}">
+    <details class="card limits-card limits-item" id="group-{{ g.id }}">
+        <summary>
+            <span class="limits-item-name">{{ g.name }}</span>
+            <span class="limits-item-summary">{{ g.summary }}</span>
+        </summary>
         <form method="post" action="/limits/groups/{{ g.id }}">
             <div class="limits-title-row">
                 <input type="text" name="name" value="{{ g.name }}" maxlength="40" required aria-label="Group name">
@@ -159,13 +169,19 @@
         <form method="post" action="/limits/groups/{{ g.id }}/delete" style="margin-top:12px;" onsubmit="return confirm('Delete this group? Its apps go back to following each phone\'s schedule only.');">
             <button type="submit" class="button-small button-danger">Delete group</button>
         </form>
-    </div>
+    </details>
     {% endfor %}
 
-    <form method="post" action="/limits/groups" class="card limits-card inline-controls">
-        <input type="text" name="name" placeholder="New group, e.g. Streaming" maxlength="40" required aria-label="New group name" style="flex:1; min-width:12em;">
-        <button type="submit" class="button-small">Add group</button>
-    </form>
 </main>
+<script>
+// Open the schedule or group the page was sent back to after a save (#schedule-3, #group-5).
+(function () {
+    var target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target && target.tagName === "DETAILS") {
+        target.open = true;
+        target.scrollIntoView();
+    }
+})();
+</script>
 </body>
 </html>
