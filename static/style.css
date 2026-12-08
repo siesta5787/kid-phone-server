@@ -615,6 +615,68 @@ th {
     padding-right: 20px;
 }
 
+.limits-add {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.limits-add input {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.limits-item {
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-bottom: 10px;
+}
+
+.limits-item > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.limits-item > summary::-webkit-details-marker {
+    display: none;
+}
+
+.limits-item > summary::after {
+    content: "Edit";
+    position: absolute;
+    right: 20px;
+    top: 14px;
+    font-size: 0.8rem;
+    color: var(--color-primary);
+}
+
+.limits-item {
+    position: relative;
+}
+
+.limits-item[open] > summary::after {
+    content: "Close";
+}
+
+.limits-item[open] {
+    padding-bottom: 20px;
+}
+
+.limits-item-name {
+    font-weight: 600;
+    padding-right: 3.5em;
+}
+
+.limits-item-summary {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
 .limits-title-row {
     display: flex;
     align-items: center;
@@ -659,6 +721,150 @@ th {
 .section-title {
     margin-top: 8px;
 }
+
+/* Messages (templates/device_journal.html, device_conversation.html) - a texting-app look. */
+.chat-back {
+    margin: 0 0 4px;
+}
+
+.chat-back a {
+    text-decoration: none;
+}
+
+.chat-list {
+    padding: 4px 0;
+}
+
+.chat-list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.chat-list-row:last-child {
+    border-bottom: none;
+}
+
+.chat-list-row:hover {
+    background: var(--color-bg);
+}
+
+.chat-avatar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 1.1rem;
+    background: var(--color-primary);
+}
+
+.chat-list-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.chat-list-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.chat-list-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-list-time {
+    flex: none;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
+.chat-list-preview {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.chat-header .chat-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+}
+
+.chat-header-back {
+    font-size: 1.4rem;
+    text-decoration: none;
+    padding: 0 4px;
+}
+
+.chat-header-name {
+    font-size: 1.2rem;
+}
+
+.chat-card {
+    padding: 16px 12px;
+}
+
+.chat-earlier {
+    text-align: center;
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+}
+
+.chat-day {
+    align-self: center;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    margin: 8px 0 2px;
+}
+
+.journal-transcript { display: flex; flex-direction: column; gap: 6px; }
+.journal-entry { display: flex; }
+.journal-entry-outgoing { justify-content: flex-end; }
+.journal-entry-incoming { justify-content: flex-start; }
+.journal-bubble {
+    max-width: 80%;
+    padding: 8px 12px;
+    border-radius: 18px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+}
+.journal-entry-incoming .journal-bubble { border-bottom-left-radius: 6px; }
+.journal-entry-outgoing .journal-bubble {
+    background: var(--color-primary);
+    color: #fff;
+    border-color: var(--color-primary);
+    border-bottom-right-radius: 6px;
+}
+.journal-sender { font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 2px; }
+.journal-body { white-space: pre-wrap; word-break: break-word; }
+.journal-timestamp { font-size: 0.7rem; color: var(--color-text-muted); margin-top: 2px; text-align: right; }
+.journal-entry-outgoing .journal-timestamp { color: rgba(255,255,255,0.75); }
 
 /* Busy indicators - see static/busy.js and the app page's update-check card. */
 .spinner {

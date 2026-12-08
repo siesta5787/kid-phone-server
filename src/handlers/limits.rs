@@ -22,7 +22,7 @@ use axum::{Extension, Form};
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::handlers::app_groups::{self, AppGroupSummary, duration_label};
+use crate::handlers::app_groups::{self, AppGroupSummary, duration_label, hours_label};
 use crate::models::{Device, DevicePolicy, DeviceStatus, InstalledApp, Schedule, now_epoch_ms};
 use crate::security::CurrentAdmin;
 
@@ -127,6 +127,33 @@ impl RawForm {
     }
 }
 
+/// "Weekdays 7:00 AM to 9:00 PM · Bedtime 9:30 PM to 7:00 AM · 2 phones".
+fn schedule_summary(s: &Schedule, phone_count: usize) -> String {
+    let mut parts = Vec::new();
+    for (label, start, end) in [
+        ("Weekdays", s.weekday_start_minutes, s.weekday_end_minutes),
+        ("Weekends", s.weekend_start_minutes, s.weekend_end_minutes),
+        ("Bedtime", s.bedtime_start_minutes, s.bedtime_end_minutes),
+    ] {
+        if let Some(hours) = hours_label(start, end) {
+            parts.push(format!("{label} {hours}"));
+        }
+    }
+    if parts.is_empty() {
+        parts.push("No time limits".to_string());
+    }
+    parts.push(plural(phone_count, "phone"));
+    parts.join(" · ")
+}
+
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 {
+        format!("1 {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The page
 
@@ -150,6 +177,8 @@ struct ScheduleCard {
     phones: Vec<PhoneChoice>,
     /// For the default schedule: who follows it (every phone not on another schedule).
     default_phone_names: String,
+    /// The collapsed row's one-liner, e.g. "Weekdays 7:00 AM to 9:00 PM · 2 phones".
+    summary: String,
 }
 
 struct AppChoice {
@@ -183,6 +212,8 @@ struct GroupCard {
     allowed_end: String,
     apps: Vec<AppChoice>,
     phones: Vec<GroupPhone>,
+    /// The collapsed row's one-liner, e.g. "1 h a day · 3 apps · Ava, Ben".
+    summary: String,
 }
 
 #[derive(Template)]
@@ -248,6 +279,7 @@ pub async fn show_limits(State(state): State<AppState>) -> impl IntoResponse {
                 .map(|d| d.name.clone())
                 .collect::<Vec<_>>()
                 .join(", "),
+            summary: schedule_summary(s, devices.iter().filter(|d| follows(d.id, s)).count()),
         })
         .collect();
 
@@ -374,7 +406,27 @@ pub async fn show_limits(State(state): State<AppState>) -> impl IntoResponse {
             });
         }
 
+        let mut summary = vec![match g.daily_limit_minutes {
+            Some(m) => format!("{} a day", duration_label(m)),
+            None => "No daily limit".to_string(),
+        }];
+        if let Some(hours) = hours_label(g.allowed_start_minutes, g.allowed_end_minutes) {
+            summary.push(hours);
+        }
+        summary.push(plural(in_group.len(), "app"));
+        let attached: Vec<&str> = phones
+            .iter()
+            .filter(|p| p.attached)
+            .map(|p| p.name.as_str())
+            .collect();
+        summary.push(if attached.is_empty() {
+            "No phones".to_string()
+        } else {
+            attached.join(", ")
+        });
+
         group_cards.push(GroupCard {
+            summary: summary.join(" · "),
             id: g.id,
             name: g.name,
             no_limit: g.daily_limit_minutes.is_none(),
@@ -675,6 +727,25 @@ mod tests {
         assert_eq!(time_input_to_minutes("25:00"), None);
         assert_eq!(minutes_to_time_input(Some(450)), "07:30");
         assert_eq!(minutes_to_time_input(None), "");
+    }
+
+    #[test]
+    fn schedule_one_liner() {
+        let s = Schedule {
+            weekday_start_minutes: Some(7 * 60),
+            weekday_end_minutes: Some(21 * 60),
+            bedtime_start_minutes: Some(21 * 60 + 30),
+            bedtime_end_minutes: Some(7 * 60),
+            ..Default::default()
+        };
+        assert_eq!(
+            schedule_summary(&s, 2),
+            "Weekdays 7:00 AM to 9:00 PM · Bedtime 9:30 PM to 7:00 AM · 2 phones"
+        );
+        assert_eq!(
+            schedule_summary(&Schedule::default(), 1),
+            "No time limits · 1 phone"
+        );
     }
 
     #[test]

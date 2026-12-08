@@ -5,96 +5,53 @@
 </head>
 <body>
 {% include "partials/app_header.html" %}
-<main class="container">
+<main class="container container-narrow">
+    <p class="chat-back"><a href="/devices/{{ device.id }}">&larr; {{ device.name }}</a></p>
     <div class="page-header">
-        <h1>{{ device.name }}</h1>
+        <h1>Messages</h1>
     </div>
-    <p class="subtitle">Conversations pulled from this device's messenger. <a href="/devices/{{ device.id }}">&larr; Back to device</a></p>
 
     {% if threads.is_empty() %}
-    <p class="empty-state">Nothing synced yet - either this device isn't running the messenger fork, or it hasn't reported in.</p>
+    <p class="empty-state">Nothing synced yet - either this phone isn't running Kids MDM IM, or it hasn't reported in.</p>
     {% else %}
-    <div class="card">
-        <label for="thread_select">Conversation</label>
-        <select id="thread_select" onchange="if (this.value) location.href='/devices/{{ device.id }}/journal?thread_id=' + this.value;" style="width:100%; padding:10px 12px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-bg); color:var(--color-text);">
-            {% for t in threads %}
-            <option value="{{ t.thread_id }}" {% if let Some(sel) = selected_thread_id %}{% if t.thread_id == *sel %}selected{% endif %}{% endif %}>
-                {{ t.display_name.as_deref().unwrap_or("Unknown contact") }} &mdash; {{ t.preview }}
-            </option>
-            {% endfor %}
-        </select>
-    </div>
-
-    <div class="card">
-        {% if entries.is_empty() %}
-        <p class="subtitle">No messages in this conversation yet.</p>
-        {% else %}
-        <div class="journal-transcript">
-            {% for e in entries %}
-            <div class="journal-entry journal-entry-{{ e.direction.to_lowercase() }}">
-                <div class="journal-bubble">
-                    {% if e.entry_type == "MESSAGE" %}
-                    <div class="journal-body">{{ e.body.as_deref().unwrap_or("") }}</div>
-                    {% else if e.entry_type == "MEDIA" %}
-                        {% if let Some(ct) = e.media_content_type %}
-                            {% if ct.starts_with("image/") %}
-                            <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">
-                                <img src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" alt="Photo" style="max-width:100%; border-radius:8px; display:block;">
-                            </a>
-                            {% else if ct.starts_with("video/") %}
-                            <video controls style="max-width:100%; border-radius:8px; display:block;">
-                                <source src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" type="{{ ct }}">
-                            </video>
-                            {% else if ct.starts_with("audio/") %}
-                            <audio controls style="max-width:100%; display:block;">
-                                <source src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" type="{{ ct }}">
-                            </audio>
-                            {% else %}
-                            <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">&#128206; Download attachment</a>
-                            {% endif %}
-                        {% else %}
-                        <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">&#128206; Download attachment</a>
-                        {% endif %}
-                    {% else if e.entry_type == "CALL" %}
-                        {% if e.call_event.as_deref() == Some("MISSED_CALL_BLOCKING") %}
-                        <div class="journal-body" style="color:var(--color-danger);">&#128683; Blocked call attempt ({{ e.call_type.as_deref().unwrap_or("call") }})</div>
-                        {% else %}
-                        <div class="journal-body">&#128222; {{ e.call_type.as_deref().unwrap_or("Call") }} &mdash; {{ e.call_event.as_deref().unwrap_or("") }}</div>
-                        {% endif %}
-                    {% endif %}
-                    <div class="journal-timestamp" data-ts-ms="{{ e.occurred_at }}"></div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+    <div class="card chat-list">
+        {% for t in threads %}
+        <a class="chat-list-row" href="/devices/{{ device.id }}/journal/{{ t.thread_id }}">
+            <span class="chat-avatar" data-name="{{ t.display_name.as_deref().unwrap_or("?") }}"></span>
+            <span class="chat-list-text">
+                <span class="chat-list-top">
+                    <strong class="chat-list-name">{{ t.display_name.as_deref().unwrap_or("Unknown contact") }}</strong>
+                    <span class="chat-list-time" data-ts-short="{{ t.last_occurred_at }}"></span>
+                </span>
+                <span class="chat-list-preview">{{ t.preview }}</span>
+            </span>
+        </a>
+        {% endfor %}
     </div>
     {% endif %}
 </main>
 <script>
-document.querySelectorAll("[data-ts-ms]").forEach(function (el) {
-    var ms = parseInt(el.getAttribute("data-ts-ms"), 10);
-    if (!isNaN(ms)) {
-        el.textContent = new Date(ms).toLocaleString();
-    }
-});
+(function () {
+    // First letter of the contact's name in a coloured circle.
+    document.querySelectorAll(".chat-avatar").forEach(function (el) {
+        var name = (el.getAttribute("data-name") || "?").trim();
+        el.textContent = (name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
+        var hash = 0;
+        for (var i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+        el.style.background = "hsl(" + (Math.abs(hash) % 360) + ", 45%, 45%)";
+    });
+    // Today -> time, this week -> weekday, older -> date.
+    var now = new Date();
+    document.querySelectorAll("[data-ts-short]").forEach(function (el) {
+        var d = new Date(parseInt(el.getAttribute("data-ts-short"), 10));
+        if (isNaN(d)) return;
+        var days = (new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000;
+        if (days === 0) el.textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        else if (days === 1) el.textContent = "Yesterday";
+        else if (days < 7) el.textContent = d.toLocaleDateString([], { weekday: "short" });
+        else el.textContent = d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+    });
+})();
 </script>
-<style>
-.journal-transcript { display: flex; flex-direction: column; gap: 10px; }
-.journal-entry { display: flex; }
-.journal-entry-outgoing { justify-content: flex-end; }
-.journal-entry-incoming { justify-content: flex-start; }
-.journal-bubble {
-    max-width: 80%;
-    padding: 10px 12px;
-    border-radius: 12px;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-}
-.journal-entry-outgoing .journal-bubble { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
-.journal-body { white-space: pre-wrap; word-break: break-word; }
-.journal-timestamp { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px; }
-.journal-entry-outgoing .journal-timestamp { color: rgba(255,255,255,0.75); }
-</style>
 </body>
 </html>

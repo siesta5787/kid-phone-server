@@ -336,6 +336,10 @@ async fn main() {
             get(handlers::journal::show_journal),
         )
         .route(
+            "/devices/{id}/journal/{thread_id}",
+            get(handlers::journal::show_conversation),
+        )
+        .route(
             "/devices/{id}/journal/media/{remote_id}",
             get(handlers::journal::download_media),
         )

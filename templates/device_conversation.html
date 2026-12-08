@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include "partials/head.html" %}
+</head>
+<body>
+{% include "partials/app_header.html" %}
+<main class="container container-narrow chat-page">
+    <div class="chat-header">
+        <a href="/devices/{{ device.id }}/journal" class="chat-header-back" aria-label="All conversations">&larr;</a>
+        <span class="chat-avatar" data-name="{{ name }}"></span>
+        <strong class="chat-header-name">{{ name }}</strong>
+    </div>
+
+    <div class="card chat-card">
+        {% if let Some(before) = earlier %}
+        <p class="chat-earlier"><a href="/devices/{{ device.id }}/journal/{{ thread_id }}?before={{ before }}">Load earlier messages</a></p>
+        {% endif %}
+        {% if entries.is_empty() %}
+        <p class="subtitle">No messages in this conversation yet.</p>
+        {% endif %}
+        <div class="journal-transcript">
+            {% for item in entries %}
+            {% let e = item.entry %}
+            <div class="journal-entry journal-entry-{{ e.direction.to_lowercase() }}" data-day-ms="{{ e.occurred_at }}">
+                <div class="journal-bubble">
+                    {% if let Some(sender) = item.sender %}<div class="journal-sender">{{ sender }}</div>{% endif %}
+                    {% if e.entry_type == "MESSAGE" %}
+                    <div class="journal-body">{{ e.body.as_deref().unwrap_or("") }}</div>
+                    {% else if e.entry_type == "MEDIA" %}
+                        {% if let Some(ct) = e.media_content_type %}
+                            {% if ct.starts_with("image/") %}
+                            <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">
+                                <img src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" alt="Photo" loading="lazy" style="max-width:100%; border-radius:8px; display:block;">
+                            </a>
+                            {% else if ct.starts_with("video/") %}
+                            <video controls preload="metadata" style="max-width:100%; border-radius:8px; display:block;">
+                                <source src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" type="{{ ct }}">
+                            </video>
+                            {% else if ct.starts_with("audio/") %}
+                            <audio controls preload="metadata" style="max-width:100%; display:block;">
+                                <source src="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" type="{{ ct }}">
+                            </audio>
+                            {% else %}
+                            <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">&#128206; Download attachment</a>
+                            {% endif %}
+                        {% else %}
+                        <a href="/devices/{{ device.id }}/journal/media/{{ e.remote_id }}" target="_blank" rel="noopener">&#128206; Download attachment</a>
+                        {% endif %}
+                    {% else if e.entry_type == "CALL" %}
+                        {% if e.call_event.as_deref() == Some("MISSED_CALL_BLOCKING") %}
+                        <div class="journal-body" style="color:var(--color-danger);">&#128683; Blocked call attempt ({{ e.call_type.as_deref().unwrap_or("call") }})</div>
+                        {% else %}
+                        <div class="journal-body">&#128222; {{ e.call_type.as_deref().unwrap_or("Call") }} &mdash; {{ e.call_event.as_deref().unwrap_or("") }}</div>
+                        {% endif %}
+                    {% endif %}
+                    <div class="journal-timestamp" data-ts-ms="{{ e.occurred_at }}"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% if paged %}
+        <p class="chat-earlier"><a href="/devices/{{ device.id }}/journal/{{ thread_id }}">Jump to newest messages</a></p>
+        {% endif %}
+    </div>
+</main>
+<script>
+(function () {
+    document.querySelectorAll(".chat-avatar").forEach(function (el) {
+        var name = (el.getAttribute("data-name") || "?").trim();
+        el.textContent = (name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
+        var hash = 0;
+        for (var i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+        el.style.background = "hsl(" + (Math.abs(hash) % 360) + ", 45%, 45%)";
+    });
+    document.querySelectorAll("[data-ts-ms]").forEach(function (el) {
+        var d = new Date(parseInt(el.getAttribute("data-ts-ms"), 10));
+        if (!isNaN(d)) el.textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    });
+    // A divider whenever the day changes, like a texting app.
+    var lastDay = null;
+    document.querySelectorAll(".journal-entry[data-day-ms]").forEach(function (el) {
+        var d = new Date(parseInt(el.getAttribute("data-day-ms"), 10));
+        if (isNaN(d)) return;
+        var day = d.toDateString();
+        if (day === lastDay) return;
+        lastDay = day;
+        var div = document.createElement("div");
+        div.className = "chat-day";
+        div.textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+        el.parentNode.insertBefore(div, el);
+    });
+    // Open at the bottom - the newest message, or on an older page the one just before what you
+    // were reading - so you read upwards, like a texting app.
+    window.scrollTo(0, document.documentElement.scrollHeight);
+})();
+</script>
+</body>
+</html>
