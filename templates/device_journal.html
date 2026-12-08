@@ -6,17 +6,22 @@
 <body>
 {% include "partials/app_header.html" %}
 <main class="container container-narrow">
-    <p class="chat-back"><a href="/devices/{{ device.id }}">&larr; {{ device.name }}</a></p>
-    <div class="page-header">
-        <h1>Messages</h1>
+    <div class="chat-header">
+        <div class="chat-header-normal">
+            <a href="/devices/{{ device.id }}" class="chat-header-back" aria-label="Back to {{ device.name }}">&larr;</a>
+            <strong class="chat-header-name">Messages</strong>
+            <span class="chat-header-sub">{{ device.name }}</span>
+        </div>
+        {% include "partials/chat_select_bar.html" %}
     </div>
+    <form id="chat-delete-form" method="post" action="/devices/{{ device.id }}/journal/delete" data-one="this conversation" data-many="conversations" hidden></form>
 
     {% if threads.is_empty() %}
     <p class="empty-state">Nothing synced yet - either this phone isn't running Kids MDM IM, or it hasn't reported in.</p>
     {% else %}
     <div class="card chat-list">
         {% for t in threads %}
-        <a class="chat-list-row" href="/devices/{{ device.id }}/journal/{{ t.thread_id }}">
+        <a class="chat-list-row" href="/devices/{{ device.id }}/journal/{{ t.thread_id }}" data-select-id="{{ t.thread_id }}">
             <span class="chat-avatar" data-name="{{ t.display_name.as_deref().unwrap_or("?") }}"></span>
             <span class="chat-list-text">
                 <span class="chat-list-top">
@@ -53,5 +58,6 @@
     });
 })();
 </script>
+<script src="/static/chat-select.js?v=1"></script>
 </body>
 </html>

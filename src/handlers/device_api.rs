@@ -934,6 +934,22 @@ pub async fn journal_upload(
     };
 
     for entry in entries.iter().take(200) {
+        // Deleted by a parent on the Messages page - don't let a re-sent batch bring it back.
+        let deleted: Option<i64> = match sqlx::query_scalar(
+            "SELECT 1 FROM device_journal_deleted WHERE device_id = ? AND remote_id = ?",
+        )
+        .bind(device.id)
+        .bind(entry.remote_id)
+        .fetch_optional(&mut *tx)
+        .await
+        {
+            Ok(found) => found,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+        if deleted.is_some() {
+            continue;
+        }
+
         let result = sqlx::query(
             "INSERT INTO device_journal_entries \
              (device_id, remote_id, thread_id, recipient_id, display_name, direction, \

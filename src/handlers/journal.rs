@@ -5,6 +5,7 @@
 //! same category as the Apps-to-install card, not a fleet-wide view like DNS/Filters.
 
 use askama::Template;
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect};
@@ -215,6 +216,106 @@ pub async fn show_conversation(
         .unwrap(),
     )
     .into_response()
+}
+
+/// Repeated `ids` fields from the press-and-hold "Delete" bar (raw parsing - axum's `Form` can't
+/// collect repeated keys, see CLAUDE.md).
+fn parse_ids(body: &Bytes) -> Vec<i64> {
+    let mut ids = Vec::new();
+    for (key, value) in form_urlencoded::parse(body) {
+        if key == "ids" {
+            if let Ok(id) = value.trim().parse::<i64>() {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    ids
+}
+
+/// Deletes this phone's journal rows matching `filter` (an SQL condition on one bound id), keeping
+/// their phone-side ids in `device_journal_deleted` so a re-sent batch can't restore them, then
+/// removes their media files. Only affects this server - the phone keeps its own copy.
+async fn delete_where(state: &AppState, device_id: i64, filter: &str, ids: &[i64]) {
+    let mut media_paths: Vec<String> = Vec::new();
+    let Ok(mut tx) = state.db.begin().await else {
+        return;
+    };
+    for &key in ids {
+        let paths: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT media_path FROM device_journal_entries \
+             WHERE device_id = ? AND {filter} AND media_path IS NOT NULL"
+        ))
+        .bind(device_id)
+        .bind(key)
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap_or_default();
+        media_paths.extend(paths);
+
+        let tombstoned = sqlx::query(&format!(
+            "INSERT OR IGNORE INTO device_journal_deleted (device_id, remote_id) \
+             SELECT device_id, remote_id FROM device_journal_entries WHERE device_id = ? AND {filter}"
+        ))
+        .bind(device_id)
+        .bind(key)
+        .execute(&mut *tx)
+        .await;
+        let deleted = sqlx::query(&format!(
+            "DELETE FROM device_journal_entries WHERE device_id = ? AND {filter}"
+        ))
+        .bind(device_id)
+        .bind(key)
+        .execute(&mut *tx)
+        .await;
+        if tombstoned.is_err() || deleted.is_err() {
+            return; // dropping the transaction rolls it back
+        }
+    }
+    if tx.commit().await.is_err() {
+        return;
+    }
+    for path in media_paths {
+        let _ = tokio::fs::remove_file(&path).await;
+    }
+}
+
+/// "Delete" on the conversation list: whole conversations (`ids` = thread ids).
+pub async fn delete_conversations(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> impl IntoResponse {
+    let threads = parse_ids(&body);
+    delete_where(&state, id, "thread_id = ?", &threads).await;
+    Redirect::to(&format!("/devices/{id}/journal"))
+}
+
+/// "Delete" inside a conversation: individual messages (`ids` = entry ids). Back to the
+/// conversation, or to the list once nothing is left in it.
+pub async fn delete_messages(
+    State(state): State<AppState>,
+    Path((id, thread_id)): Path<(i64, i64)>,
+    body: Bytes,
+) -> impl IntoResponse {
+    let entries = parse_ids(&body);
+    // thread_id is an i64 from the path, so formatting it into the SQL is safe.
+    let filter = format!("thread_id = {thread_id} AND id = ?");
+    delete_where(&state, id, &filter, &entries).await;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM device_journal_entries WHERE device_id = ? AND thread_id = ?",
+    )
+    .bind(id)
+    .bind(thread_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0);
+    if left == 0 {
+        Redirect::to(&format!("/devices/{id}/journal"))
+    } else {
+        Redirect::to(&format!("/devices/{id}/journal/{thread_id}"))
+    }
 }
 
 /// Serves one media file - gated behind the same admin-session auth as every other route in

@@ -7,10 +7,14 @@
 {% include "partials/app_header.html" %}
 <main class="container container-narrow chat-page">
     <div class="chat-header">
-        <a href="/devices/{{ device.id }}/journal" class="chat-header-back" aria-label="All conversations">&larr;</a>
-        <span class="chat-avatar" data-name="{{ name }}"></span>
-        <strong class="chat-header-name">{{ name }}</strong>
+        <div class="chat-header-normal">
+            <a href="/devices/{{ device.id }}/journal" class="chat-header-back" aria-label="All conversations">&larr;</a>
+            <span class="chat-avatar" data-name="{{ name }}"></span>
+            <strong class="chat-header-name">{{ name }}</strong>
+        </div>
+        {% include "partials/chat_select_bar.html" %}
     </div>
+    <form id="chat-delete-form" method="post" action="/devices/{{ device.id }}/journal/{{ thread_id }}/delete" data-one="this message" data-many="messages" hidden></form>
 
     <div class="card chat-card">
         {% if let Some(before) = earlier %}
@@ -22,7 +26,7 @@
         <div class="journal-transcript">
             {% for item in entries %}
             {% let e = item.entry %}
-            <div class="journal-entry journal-entry-{{ e.direction.to_lowercase() }}" data-day-ms="{{ e.occurred_at }}">
+            <div class="journal-entry journal-entry-{{ e.direction.to_lowercase() }}" data-day-ms="{{ e.occurred_at }}" data-select-id="{{ e.id }}">
                 <div class="journal-bubble">
                     {% if let Some(sender) = item.sender %}<div class="journal-sender">{{ sender }}</div>{% endif %}
                     {% if e.entry_type == "MESSAGE" %}
@@ -95,5 +99,6 @@
     window.scrollTo(0, document.documentElement.scrollHeight);
 })();
 </script>
+<script src="/static/chat-select.js?v=1"></script>
 </body>
 </html>

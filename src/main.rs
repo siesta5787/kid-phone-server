@@ -340,6 +340,14 @@ async fn main() {
             get(handlers::journal::show_conversation),
         )
         .route(
+            "/devices/{id}/journal/delete",
+            post(handlers::journal::delete_conversations),
+        )
+        .route(
+            "/devices/{id}/journal/{thread_id}/delete",
+            post(handlers::journal::delete_messages),
+        )
+        .route(
             "/devices/{id}/journal/media/{remote_id}",
             get(handlers::journal::download_media),
         )
