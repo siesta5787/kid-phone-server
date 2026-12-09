@@ -92,14 +92,10 @@
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
-        // Point Leaflet's default marker icon at our own vendored images -
-        // its built-in default assumes a CDN-relative path that only works
-        // when a bundler rewrites it, which this project deliberately has none of.
-        L.Icon.Default.mergeOptions({
-            iconUrl: '/static/leaflet/images/marker-icon.png',
-            iconRetinaUrl: '/static/leaflet/images/marker-icon-2x.png',
-            shadowUrl: '/static/leaflet/images/marker-shadow.png'
-        });
+        // Where Leaflet finds its default marker images (our vendored copies). It puts this folder
+        // in front of the file names itself - giving it full paths instead doubled the folder and
+        // showed a broken image.
+        L.Icon.Default.imagePath = '/static/leaflet/images/';
 
         fetch('/devices/{{ device.id }}/locations.json')
             .then(function (r) { return r.json(); })

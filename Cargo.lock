@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "kid_phone_server"
-version = "0.31.2"
+version = "0.31.3"
 dependencies = [
  "adb_client",
  "argon2",

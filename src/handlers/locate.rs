@@ -77,6 +77,55 @@ pub async fn show_locate(
     render_locate_page(&state, selected_id, None).await
 }
 
+/// One point of the map's trail - only what the map draws.
+#[derive(serde::Serialize)]
+struct TrailPoint {
+    latitude: f64,
+    longitude: f64,
+    captured_at: String,
+}
+
+/// Points closer than this to the previous one add nothing visible to the line.
+const TRAIL_MIN_STEP_METERS: f64 = 25.0;
+/// Rough fixes (cell towers / Wi-Fi only) draw long straight jumps across the map.
+const TRAIL_MAX_ACCURACY_METERS: f64 = 500.0;
+
+/// Straight-line distance between two coordinates, in meters (haversine).
+fn distance_meters(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (lat1, lat2) = (a.0.to_radians(), b.0.to_radians());
+    let dlat = lat2 - lat1;
+    let dlon = (b.1 - a.1).to_radians();
+    let h = (dlat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * 6_371_000.0 * h.sqrt().asin()
+}
+
+/// The phone reports its location with every check-in (every few minutes, kept 30 days), so the
+/// raw history runs to thousands of points, most of them the phone sitting still. Sends only the
+/// points where it moved, skipping rough fixes - always ending with the latest report, which the
+/// map marks as "Last seen".
+fn thin_trail(points: Vec<DeviceLocation>) -> Vec<TrailPoint> {
+    let total = points.len();
+    let mut trail: Vec<TrailPoint> = Vec::new();
+    for (i, p) in points.into_iter().enumerate() {
+        let is_last = i + 1 == total;
+        let rough = p
+            .accuracy_meters
+            .is_some_and(|a| a > TRAIL_MAX_ACCURACY_METERS);
+        let moved = trail.last().is_none_or(|prev| {
+            distance_meters((prev.latitude, prev.longitude), (p.latitude, p.longitude))
+                >= TRAIL_MIN_STEP_METERS
+        });
+        if is_last || (!rough && moved) {
+            trail.push(TrailPoint {
+                latitude: p.latitude,
+                longitude: p.longitude,
+                captured_at: p.captured_at,
+            });
+        }
+    }
+    trail
+}
+
 pub async fn locations_json(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -89,7 +138,7 @@ pub async fn locations_json(
     .await
     .unwrap_or_default();
 
-    Json(locations)
+    Json(thin_trail(locations))
 }
 
 /// Deletes any not-yet-delivered command for this device before inserting the
@@ -224,5 +273,44 @@ pub async fn run_location_pruning(state: AppState) {
             .execute(&state.db)
             .await
             .ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loc(lat: f64, lon: f64, accuracy: Option<f64>) -> DeviceLocation {
+        DeviceLocation {
+            id: 0,
+            device_id: 1,
+            latitude: lat,
+            longitude: lon,
+            accuracy_meters: accuracy,
+            captured_at: String::new(),
+            received_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn distance_is_about_right() {
+        // 0.001 degrees of latitude is about 111 m.
+        let d = distance_meters((28.0, -82.0), (28.001, -82.0));
+        assert!((d - 111.2).abs() < 1.0, "{d}");
+    }
+
+    #[test]
+    fn thinning_drops_standing_still_and_rough_fixes_but_keeps_the_last() {
+        let points = vec![
+            loc(28.0, -82.0, Some(10.0)),
+            loc(28.00001, -82.0, Some(10.0)), // ~1 m - standing still
+            loc(28.1, -82.1, Some(2000.0)),   // rough fix
+            loc(28.001, -82.0, Some(10.0)),   // moved ~111 m
+            loc(28.001, -82.0, Some(3000.0)), // last report: kept even though rough
+        ];
+        let trail = thin_trail(points);
+        let lats: Vec<f64> = trail.iter().map(|p| p.latitude).collect();
+        assert_eq!(lats, vec![28.0, 28.001, 28.001]);
+        assert!(thin_trail(Vec::new()).is_empty());
     }
 }
