@@ -674,6 +674,10 @@ pub struct TrackedAppUpdate {
     /// overall progress and time left (launcher v0.55.2+).
     pub size: Option<u64>,
     pub is_launcher: bool,
+    /// The release's versionCode, when the server could read its APK. Launcher v0.60.3+ skips a
+    /// release whose versionCode is already installed - without it, a freshly set-up phone
+    /// reinstalled its own launcher (same build) on its first sync, which restarts the app.
+    pub version_code: Option<i64>,
     /// The release's split APKs, installed in the same session as `download_url`'s base APK -
     /// empty for single-APK releases. Only ever non-empty for launchers that can install them.
     pub splits: Vec<TrackedAppSplit>,

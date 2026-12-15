@@ -793,7 +793,9 @@ pub async fn tracked_app_updates(
                 size: file_size(&split.path).await,
             });
         }
+        let version_code = app.latest_apk().map(|apk| apk.version_code);
         updates.push(TrackedAppUpdate {
+            version_code,
             id: app.id,
             name: app.name,
             package_name: app.package_name,
