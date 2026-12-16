@@ -42,9 +42,13 @@ use crate::AppState;
 use crate::adb::discover::{self, CONNECT_SERVICE, PAIRING_SERVICE};
 use crate::adb::key::AdbKey;
 use crate::adb::pair;
-use crate::handlers::provisioning::ADMIN_COMPONENT;
 use crate::models::{Device, ProvisioningSettings, TrackedApp};
 use crate::security::{self, CurrentAdmin};
+
+/// The launcher's Device Owner receiver, for `dpm set-device-owner`. Only changes if the receiver
+/// class is renamed.
+const ADMIN_COMPONENT: &str =
+    "com.kidslauncher.mdm/com.kidslauncher.mdm.server.MdmDeviceAdminReceiver";
 
 const LAUNCHER_PACKAGE: &str = "com.kidslauncher.mdm";
 /// Launcher v0.60.0+: takes the enrollment details from `am start` extras, only from adb.

@@ -12,7 +12,6 @@ pub mod limits;
 pub mod locate;
 pub mod messenger;
 pub mod phone_setup;
-pub mod provisioning;
 pub mod settings;
 pub mod sw;
 pub mod tracked_apps;
