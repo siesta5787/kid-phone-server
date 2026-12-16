@@ -16,8 +16,8 @@ use crate::models::{
     AppGroupPolicy, BrowserHistoryUpload, CommandResultRequest, Device, DeviceCommand,
     DevicePolicy, DnsBlocklistCategory, DnsEventReport, DnsFilterSettings, EnrollRequest,
     EnrollResponse, InstallProgressReport, InstalledApp, JournalEntryUpload, LockedReportRequest,
-    PendingCommand, PlaySigninRequest, PlaySigninResponse, PolicyResponse, StatusReportRequest,
-    TrackedApp, TrackedAppSplit, TrackedAppUpdate,
+    PendingCommand, PhoneUnlockRequest, PlaySigninRequest, PlaySigninResponse, PolicyResponse,
+    StatusReportRequest, TrackedApp, TrackedAppSplit, TrackedAppUpdate,
 };
 use crate::security::{self, AuthedDevice};
 
@@ -597,6 +597,39 @@ pub async fn play_signin(
         }
         Err(message) => Json(PlaySigninResponse { ok: false, message }),
     }
+}
+
+/// Longest unlock a phone's lock-screen PIN may record (the launcher asks for 1 hour).
+const MAX_PHONE_UNLOCK_MS: i64 = 4 * 60 * 60 * 1000;
+
+/// The parent PIN typed on the phone's lock screen (launcher v0.62.0+): the phone has already
+/// unlocked screen time on its own (it works offline), and this records it as this phone's Unlock
+/// override, so the device page shows "Unlocked on the phone" and the parent's Lock can end it.
+/// Ignored if the parent pressed Lock / Unlock / Back to schedule after the PIN was typed - a
+/// phone reporting late mustn't undo that. 204 either way: the phone then follows whatever the
+/// next policy fetch says.
+pub async fn phone_unlock(
+    State(state): State<AppState>,
+    Extension(AuthedDevice(device)): Extension<AuthedDevice>,
+    Json(req): Json<PhoneUnlockRequest>,
+) -> impl IntoResponse {
+    let length = req.until_ms - req.entered_at_ms;
+    if !(1..=MAX_PHONE_UNLOCK_MS).contains(&length) {
+        return StatusCode::BAD_REQUEST;
+    }
+    sqlx::query(
+        "UPDATE device_policy SET lock_override = 'unlock', lock_override_until_ms = ?, \
+         lock_override_source = 'phone', lock_override_set_ms = ?, updated_at = datetime('now') \
+         WHERE device_id = ? AND (lock_override_set_ms IS NULL OR lock_override_set_ms <= ?)",
+    )
+    .bind(req.until_ms)
+    .bind(req.entered_at_ms)
+    .bind(device.id)
+    .bind(req.entered_at_ms)
+    .execute(&state.db)
+    .await
+    .ok();
+    StatusCode::NO_CONTENT
 }
 
 pub async fn locked_report(

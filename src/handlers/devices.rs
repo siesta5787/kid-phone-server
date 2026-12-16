@@ -634,10 +634,15 @@ pub async fn view_device(State(state): State<AppState>, Path(id): Path<i64>) -> 
     let not_set_up_count = apps.iter().filter(|a| a.not_set_up).count();
     let schedule = crate::handlers::limits::schedule_for(&state, policy.schedule_id).await;
     let schedule_hours = crate::handlers::limits::schedule_hours(&schedule);
+    let by_phone = policy.lock_override_source.as_deref() == Some("phone");
     let lock_status_label = match lock_override.as_deref() {
         Some(mode) => format!(
-            "{} by you {}",
-            if mode == "lock" { "Locked" } else { "Unlocked" },
+            "{} {}",
+            match (mode, by_phone) {
+                ("lock", _) => "Locked by you",
+                (_, true) => "Unlocked on the phone",
+                _ => "Unlocked by you",
+            },
             if lock_override_remaining.is_empty() {
                 "until you change it"
             } else {
@@ -1034,10 +1039,12 @@ pub async fn set_lock_override(
 
     sqlx::query(
         "UPDATE device_policy SET lock_override = ?, lock_override_until_ms = ?, \
+         lock_override_source = 'parent', lock_override_set_ms = ?, \
          updated_at = datetime('now') WHERE device_id = ?",
     )
     .bind(mode)
     .bind(until_ms)
+    .bind(now_epoch_ms())
     .bind(id)
     .execute(&state.db)
     .await

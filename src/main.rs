@@ -178,10 +178,6 @@ async fn main() {
             "/devices/new",
             get(handlers::devices::new_device_form).post(handlers::devices::create_device),
         )
-        .route(
-            "/devices/{id}/provision",
-            get(handlers::provisioning::provision_form),
-        )
         .route("/devices/{id}/setup", get(handlers::phone_setup::show))
         .route(
             "/devices/{id}/setup/code",
@@ -453,6 +449,10 @@ async fn main() {
         .route(
             "/api/devices/locked-report",
             post(handlers::device_api::locked_report),
+        )
+        .route(
+            "/api/devices/phone-unlock",
+            post(handlers::device_api::phone_unlock),
         )
         .route(
             "/api/devices/command-result",

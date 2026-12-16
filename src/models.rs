@@ -50,6 +50,11 @@ pub struct DevicePolicy {
     pub lock_override: Option<String>,
     /// When [Self::lock_override] lapses back to the schedule (epoch millis), None = no end time.
     pub lock_override_until_ms: Option<i64>,
+    /// Who set [Self::lock_override]: `"parent"` (device page) or `"phone"` (the parent PIN on the
+    /// phone's lock screen, launcher v0.62.0+), None for overrides from before migration 0034.
+    pub lock_override_source: Option<String>,
+    /// When [Self::lock_override] was set (epoch millis) - see `device_api::phone_unlock`.
+    pub lock_override_set_ms: Option<i64>,
     /// Apps that skip the content filter - use [DevicePolicy::vpn_bypass_packages]. See
     /// migrations/0029_vpn_bypass.sql.
     pub vpn_bypass_json: Option<String>,
@@ -598,6 +603,14 @@ pub struct LocationReport {
 /// v0.52.0+). Deliberately not a [StatusReportRequest]: before the first unlock the launcher can't
 /// read its installed apps, kiosk state or lock reason, and a status row without them would
 /// replace the last real snapshot the admin site's allowlist checkboxes are built from.
+/// The parent PIN was typed on the phone's lock screen (launcher v0.62.0+) - see
+/// `handlers::device_api::phone_unlock`. Both times are the phone's clock, epoch millis.
+#[derive(Deserialize)]
+pub struct PhoneUnlockRequest {
+    pub entered_at_ms: i64,
+    pub until_ms: i64,
+}
+
 #[derive(Deserialize)]
 pub struct LockedReportRequest {
     pub location: Option<LocationReport>,
