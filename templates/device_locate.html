@@ -70,7 +70,7 @@
                 <td>{{ c.requested_at }}</td>
                 <td>
                     {% if let Some(result) = c.result %}
-                    Done ({{ result }})
+                    {% if result.starts_with("failed") %}<span style="color:var(--color-danger);">Failed ({{ result }})</span>{% else %}Done ({{ result }}){% endif %}
                     {% else if let Some(delivered) = c.delivered_at %}
                     Delivered {{ delivered }}, waiting for confirmation
                     {% else %}
